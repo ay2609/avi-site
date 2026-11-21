@@ -219,6 +219,29 @@ body {
   }
 }
 
+/* Agent Outbox's picture: one draft waits left of the gate, is signed, and jumps across in one step, so no frame has text on the line. Unanimated, it's the
+   still frame: signed and across. */
+.ob-draft {
+  transform: translateX(194px);
+  animation: ob-draft 8s steps(1, end) infinite;
+}
+.ob-sign {
+  animation: ob-sign 8s steps(1, end) infinite;
+}
+@keyframes ob-draft {
+  0% { transform: translateX(0); }
+  56% { transform: translateX(194px); }
+  92% { transform: translateX(0); }
+}
+@keyframes ob-sign {
+  0% { opacity: 0; }
+  25% { opacity: 1; }
+  56% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-draft, .ob-sign { animation: none !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

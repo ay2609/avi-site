@@ -19,6 +19,7 @@ import StageChrome from "@/components/StageChrome";
 import FractalArticle from "@/components/FractalArticle";
 import TeardownArticle from "@/components/TeardownArticle";
 import GlobeCanvas from "@/lib/three/GlobeCanvas";
+import OutboxArticle from "@/components/OutboxArticle";
 import { ATTRACTORS, FRACTALS } from "@/lib/fractals/chapters";
 import { DRONE } from "@/lib/drone/chapters";
 import { PLAYER } from "@/lib/player/chapters";
@@ -172,6 +173,7 @@ export default function Stage() {
     drone: { current: null },
     fractals: { current: null },
     attractors: { current: null },
+    outbox: { current: null },
   }).current;
   const layerRefs = useRef<Record<ArticleId, RefObject<HTMLDivElement | null>>>({
     globe: { current: null },
@@ -180,6 +182,7 @@ export default function Stage() {
     drone: { current: null },
     fractals: { current: null },
     attractors: { current: null },
+    outbox: { current: null },
   }).current;
 
   const openRef = useRef<ArticleId | null>(openId);
@@ -776,6 +779,18 @@ export default function Stage() {
           open={openId === "attractors"}
           landed={landedId === "attractors"}
         />
+      </Layer>
+      <Layer
+        id="outbox"
+        layerRef={layerRefs.outbox}
+        open={openId === "outbox"}
+        staged={staged.id === "outbox"}
+        ring={false}
+        onOpen={() => open("outbox")}
+        onHover={(on) => hover("outbox", on)}
+      >
+        {/* Agent Outbox: one picture of the gate it keeps, and a short column of words. */}
+        <OutboxArticle open={openId === "outbox"} />
       </Layer>
     </div>
   );

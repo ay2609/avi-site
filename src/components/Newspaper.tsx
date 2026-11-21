@@ -34,6 +34,7 @@ const TITLES = {
   drone: "Classroom Drone",
   fractals: "Fractals",
   attractors: "Chaotic Attractors",
+  outbox: "Agent Outbox",
 } as const;
 const TITLE_SIZE = `clamp(1.5rem, ${(86 / Math.max(...Object.values(TITLES).map(advance))).toFixed(2)}cqw, 4rem)`;
 
@@ -250,7 +251,7 @@ export default function Newspaper({
       {/* 3 — The work: equal tiles, two across (one on phones), each the same
           anatomy — name, a line, its art at 4:3 — so a new
           project is one more tile. The owner's order (Nov 4): drone, watch;
-          fractals, player; attractors alone at the foot. */}
+          fractals, player; attractors, outbox. */}
       <div data-push="down" className="grid grid-cols-1 md:grid-cols-2">
         <Article
           title={TITLES.drone}
@@ -300,6 +301,11 @@ export default function Newspaper({
             </>
           }
           slot={{ id: "attractors", ref: slotRefs.attractors, onOpen: () => onOpen("attractors") }}
+        />
+        <Article
+          title={TITLES.outbox}
+          dek={<>A mass messaging system where Claude, or any AI agent, drafts personalised iMessages to a whole list, and sends them once I approve with Touch ID.</>}
+          slot={{ id: "outbox", ref: slotRefs.outbox, onOpen: () => onOpen("outbox") }}
         />
       </div>
 

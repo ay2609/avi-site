@@ -447,6 +447,7 @@ export const ATTRACTORS: Collection = {
     },
   ],
   field: "attractor",
+  next: { id: "outbox", name: "Agent Outbox" },
 };
 
 /** A preset's whole name: its group's, if it has one, then its own. */

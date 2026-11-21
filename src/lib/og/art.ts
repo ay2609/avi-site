@@ -113,6 +113,26 @@ export function fractalArt(size: number): string {
   return c.read();
 }
 
+// --- Agent Outbox ---------------------------------------------------------------
+
+/** The gate, as the article draws it: two drafts waiting, a dashed line, a signed square, one draft across. */
+export function outboxArt(w: number, h: number): string {
+  const c = canvas(w, h);
+  const k = w / 400 * SS;
+  /** A filled box in the article's 400 × 300 units. */
+  const box = (x: number, y: number, bw: number, bh: number, a: number) => {
+    for (let j = Math.round(y * k); j < Math.round((y + bh) * k); j++)
+      for (let i = Math.round(x * k); i < Math.round((x + bw) * k); i++) c.mix(i, j, BONE, a);
+  };
+  for (let y = 46; y < 276; y += 7) box(199.5, y, 1, 3, 0.5); // the gate
+  for (const [y, x, a] of [[100, 24, 0.4], [160, 218, 0.85], [220, 24, 0.4]]) {
+    box(x, y - 8, 120, 9, a); // a draft, as a bar standing for its words
+    box(x, y + 8, 158, 1, 0.3);
+  }
+  box(194, 142, 12, 12, 1); // signed
+  return c.read();
+}
+
 // --- The globe -------------------------------------------------------------------
 
 const landBits = Uint8Array.from(atob(LAND.bits), (ch) => ch.charCodeAt(0));

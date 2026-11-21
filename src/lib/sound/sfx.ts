@@ -491,4 +491,5 @@ export const ARTICLE_NOTES: Record<string, number> = {
   drone: note(11),
   fractals: note(9),
   attractors: note(10),
+  outbox: note(12),
 };
