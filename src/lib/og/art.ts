@@ -472,3 +472,30 @@ export function isoArt(w: number, h: number, cells = 1.6, time = 7, steps = 120)
   }
   return pngDataUrl(w, h, out);
 }
+
+// --- Retro CCD Camera ------------------------------------------------------------------------------------------------
+
+/** One scan line of NTSC video as a voltage: sync pulse, colour burst, then the picture's brightness. */
+export function cameraArt(w: number, h: number): string {
+  const c = canvas(w, h);
+  const k = (w / 400) * SS;
+  /** A filled box in the card's 400 × 300 units. */
+  const box = (x: number, y: number, bw: number, bh: number, a: number) => {
+    for (let j = Math.round(y * k); j < Math.round((y + bh) * k); j++)
+      for (let i = Math.round(x * k); i < Math.round((x + bw) * k); i++) c.mix(i, j, BONE, a);
+  };
+  const zero = 190; // 0 IRE
+  const ire = (v: number) => zero - v * 1.3;
+  for (let x = 20; x < 380; x += 7) box(x, zero, 3, 1, 0.3); // the baseline
+  const t = (us: number) => 20 + (us / 63.556) * 360;
+  box(t(1.5), zero, 1.5, 40 * 1.3, 0.9); // the sync pulse's edges
+  box(t(6.2) - 1.5, zero, 1.5, 40 * 1.3, 0.9);
+  box(t(1.5), ire(-40), t(6.2) - t(1.5), 1.6, 0.9);
+  for (let us = 7.5; us < 10; us += 0.04) box(t(us), ire(20 * Math.sin((us - 7.5) * 2 * Math.PI * 3.579545)), 1.2, 1.4, 0.9); // the burst
+  for (let us = 10.9; us < 63.4; us += 0.35) {
+    const u = (us - 10.9) / 52.66;
+    const v = 7.5 + 92.5 * (0.35 + 0.3 * Math.sin(u * 9) * Math.sin(u * 2.3) + (u > 0.6 && u < 0.72 ? 0.3 : 0));
+    box(t(us), ire(v), 1.6, 1.6, 0.9);
+  }
+  return c.read();
+}

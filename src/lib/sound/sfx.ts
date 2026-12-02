@@ -492,4 +492,5 @@ export const ARTICLE_NOTES: Record<string, number> = {
   fractals: note(9),
   attractors: note(10),
   outbox: note(12),
+  camera: note(13),
 };

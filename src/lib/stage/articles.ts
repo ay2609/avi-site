@@ -4,7 +4,7 @@ import type { AsciiFieldId } from "@/lib/ascii/fields";
  * The expandable articles. Each has a slot in the newspaper, a document-level
  * layer that carries its art, a route, and the copy the stage shows around it.
  */
-export type ArticleId = "globe" | "watch" | "player" | "drone" | "fractals" | "attractors" | "outbox";
+export type ArticleId = "globe" | "watch" | "player" | "drone" | "fractals" | "attractors" | "outbox" | "camera";
 
 export interface Article {
   id: ArticleId;
@@ -89,6 +89,15 @@ export const ARTICLES: Record<ArticleId, Article> = {
     controls: "",
     touch: "",
     title: "Agent Outbox — Avi Yadava",
+    reads: true,
+  },
+  camera: {
+    id: "camera",
+    route: "/camera",
+    aspect: 4 / 3,
+    controls: "Scroll to walk through",
+    touch: "Swipe up to walk through",
+    title: "Retro CCD Camera — Avi Yadava",
     reads: true,
   },
 };

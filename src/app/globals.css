@@ -251,3 +251,35 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The Retro CCD Camera. Its composite drawing's picture is bright where the page's text colour is, on either ground;
+   a number pinned on a figure steps on; the two fields of the capture drawing arrive in turn. All still with reduced
+   motion (the drawing then shows both fields in full). */
+.cam-lum {
+  fill: var(--bone);
+  fill-opacity: var(--l);
+}
+:root[data-theme="light"] .cam-lum {
+  fill-opacity: calc(1 - var(--l));
+}
+.cam-mark {
+  animation: cam-mark 0.01s steps(1, end) both;
+}
+@keyframes cam-mark {
+  from {
+    opacity: 0;
+  }
+}
+.cam-field-a {
+  animation: cam-field 1.6s steps(1, end) infinite;
+}
+.cam-field-b {
+  animation: cam-field 1.6s steps(1, end) -0.8s infinite;
+}
+@keyframes cam-field {
+  0% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cam-field-a, .cam-field-b, .cam-mark { animation: none !important; }
+}

@@ -35,6 +35,7 @@ const TITLES = {
   fractals: "Fractals",
   attractors: "Chaotic Attractors",
   outbox: "Agent Outbox",
+  camera: "Retro CCD Camera",
 } as const;
 const TITLE_SIZE = `clamp(1.5rem, ${(86 / Math.max(...Object.values(TITLES).map(advance))).toFixed(2)}cqw, 4rem)`;
 
@@ -306,6 +307,11 @@ export default function Newspaper({
           title={TITLES.outbox}
           dek={<>A mass messaging system where Claude, or any AI agent, drafts personalised iMessages to a whole list, and sends them once I approve with Touch ID.</>}
           slot={{ id: "outbox", ref: slotRefs.outbox, onOpen: () => onOpen("outbox") }}
+        />
+        <Article
+          title={TITLES.camera}
+          dek={<>A handheld camera built around a real analog security camera, with a small Linux computer and a live screen.</>}
+          slot={{ id: "camera", ref: slotRefs.camera, onOpen: () => onOpen("camera") }}
         />
       </div>
 
