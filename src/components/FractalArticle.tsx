@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import EndMark from "@/components/EndMark";
@@ -77,7 +76,6 @@ export default function FractalArticle({
   open: boolean;
   landed: boolean;
 }) {
-  const router = useRouter();
   const CHAPTERS = collection.chapters;
   const LAST_CHAPTER = CHAPTERS.length - 1;
   const hostRef = useRef<HTMLDivElement>(null);
@@ -321,7 +319,6 @@ export default function FractalArticle({
   const atFirst = chapter === 0 && (!current || preset === 0);
   const atEnd = chapter === LAST_CHAPTER && (!current || preset === list.length - 1);
   const atChapterEnd = !current || preset === list.length - 1;
-  const onward = collection.next;
 
   return (
     <div className="relative h-full w-full">
@@ -469,18 +466,7 @@ export default function FractalArticle({
                   </span>{" "}
                   →
                 </button>
-              ) : (
-                onward && (
-                  <button
-                    type="button"
-                    tabIndex={tab}
-                    onClick={() => router.replace(ARTICLES[onward.id].route)}
-                    className={`${WAY} text-bone hover:text-dim`}
-                  >
-                    <span className="border-b border-dashed border-dim pb-px">{onward.name}</span> →
-                  </button>
-                )
-              )}
+              ) : null}
             </span>
           </div>
 

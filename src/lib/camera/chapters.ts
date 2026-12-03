@@ -1,4 +1,3 @@
-import type { ArticleId } from "@/lib/stage/articles";
 
 /**
  * The Retro CCD Camera walkthrough: seven chapters over the owner's handheld, a Samsung SCB-2000 security camera
@@ -131,5 +130,3 @@ export const CHAPTERS: CameraChapter[] = [
     figure: "pair",
   },
 ];
-
-export const NEXT: { id: ArticleId; name: string } = { id: "drone", name: "Classroom Drone" };

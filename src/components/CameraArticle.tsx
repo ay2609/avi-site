@@ -11,15 +11,13 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { useRouter } from "next/navigation";
 
 import { Capture, Composite, Power } from "@/components/camera/Drawings";
 import Marks, { type MarkItem, MARK, MARK_SMALL, standOff, TILE } from "@/components/camera/Marks";
 import EndMark from "@/components/EndMark";
 import { advance, DATA, WAY } from "@/components/furniture";
-import { CHAPTERS, CLIP, NEXT, PHOTO } from "@/lib/camera/chapters";
+import { CHAPTERS, CLIP, PHOTO } from "@/lib/camera/chapters";
 import { sfx } from "@/lib/sound/sfx";
-import { ARTICLES } from "@/lib/stage/articles";
 import { gsap, prefersReducedMotion, SplitText } from "@/lib/stage/motion";
 
 /** Box width below which the words go under the box instead of beside the figure (as the walkthroughs). */
@@ -147,7 +145,6 @@ function Photo({ photo, w, h }: { photo: { src: string; alt: string }; w: number
  * headline types in on a change of chapter, and nothing but the art shows while the box is in flight.
  */
 export default function CameraArticle({ open, landed }: { open: boolean; landed: boolean }) {
-  const router = useRouter();
   const reduced = useReducedMotion();
   const overlayRef = useRef<HTMLDivElement>(null);
   const storyRef = useRef<HTMLElement>(null);
@@ -483,14 +480,7 @@ export default function CameraArticle({ open, landed }: { open: boolean; landed:
                 <span className="border-b border-dashed border-dim pb-px">Next — {nameOf(chapter + 1)}</span> →
               </button>
             ) : (
-              <button
-                type="button"
-                tabIndex={visible ? 0 : -1}
-                onClick={() => router.replace(ARTICLES[NEXT.id].route)}
-                className={`${WAY} text-bone hover:text-dim`}
-              >
-                <span className="border-b border-dashed border-dim pb-px">{NEXT.name}</span> →
-              </button>
+              <span />
             )}
           </div>
         </article>

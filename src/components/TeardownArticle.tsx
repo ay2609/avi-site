@@ -2,7 +2,6 @@
 
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { useRouter } from "next/navigation";
 
 import EndMark from "@/components/EndMark";
 import { advance, DATA, LABEL, WAY } from "@/components/furniture";
@@ -183,7 +182,6 @@ export default function TeardownArticle({
   open: boolean;
   landed: boolean;
 }) {
-  const router = useRouter();
   const CHAPTERS = device.chapters;
   const LAST_CHAPTER = CHAPTERS.length - 1;
   const hostRef = useRef<HTMLDivElement>(null);
@@ -514,7 +512,6 @@ export default function TeardownArticle({
   const point = (ref: string, on: boolean) =>
     setPointing((was) => (on ? { chapter, ref } : was?.ref === ref ? null : was));
   const nameOf = (k: number) => CHAPTERS[k].index ?? CHAPTERS[k].headline;
-  const onward = device.next;
   const island = visible && c.display && now ? <Island now={now} onPress={press} /> : null;
 
   return (
@@ -674,16 +671,7 @@ export default function TeardownArticle({
                 <span className="border-b border-dashed border-dim pb-px">Next — {nameOf(chapter + 1)}</span> →
               </button>
             ) : (
-              onward && (
-                <button
-                  type="button"
-                  tabIndex={visible ? 0 : -1}
-                  onClick={() => router.replace(ARTICLES[onward.id].route)}
-                  className={`${WAY} text-bone hover:text-dim`}
-                >
-                  <span className="border-b border-dashed border-dim pb-px">{onward.name}</span> →
-                </button>
-              )
+              <span />
             )}
           </div>
         </article>

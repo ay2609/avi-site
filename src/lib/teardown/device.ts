@@ -10,7 +10,6 @@
  * plain words first, part numbers beside them for those who want them.
  */
 
-import type { ArticleId } from "@/lib/stage/articles";
 
 /** One line of a chapter's key, numbered in the order of its story and on the board. */
 export interface Callout {
@@ -131,8 +130,6 @@ export interface Device {
    * turntable, and sits beside the opening chapter's words, black and white until hovered. In public/.
    */
   cover?: { src: string; alt: string };
-  /** Where the last chapter sends the reader on to. */
-  next?: { id: ArticleId; name: string };
   /**
    * The watch: a display module kept off the board that comes down onto it in
    * the chapters with `display`. Sizes in mm; `ref` names it in callouts.

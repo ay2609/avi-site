@@ -4,7 +4,7 @@ import type { Chapter, Device } from "@/lib/teardown/device";
  * The drone walkthrough: seven chapters over BYM's classroom drone, from the
  * design write-up (the brief, the frame, what lifts it, the brain, holding
  * still, the radios, how it got here). The page's order since Nov 4 puts it first:
- * drone, watch, fractals, player, attractors, and the walkthroughs lead on in that order. There's no CAD of the kit, so the model
+ * drone, watch, fractals, player, attractors. There's no CAD of the kit, so the model
  * is drawn from the parts' specs by scripts/drone-model.py: a MicoAir MVD30
  * Headless frame (136 mm wheelbase, its ring 193 × 181 × 26 mm), four 1407
  * motors under 3-inch tri-blades, the 36 mm H743 AIO on the stack, the 2S pack
@@ -154,5 +154,4 @@ export const DRONE: Device = {
     src: "/drone-desk.jpg",
     alt: "A built kit drone on a desk: a clear moulded ring around four props, the flight controller and a battery lead in the middle, beside a white one-handed transmitter.",
   },
-  next: { id: "watch", name: "Custom Digital Watch" },
 };
