@@ -1,12 +1,7 @@
-"use client";
-
 import type { CSSProperties } from "react";
 
-import { useRouter } from "next/navigation";
-
 import EndMark from "@/components/EndMark";
-import { advance, DATA, HIT, WAY } from "@/components/furniture";
-import { ARTICLES } from "@/lib/stage/articles";
+import { advance, DATA, HIT } from "@/components/furniture";
 
 const NAME = "Agent Outbox";
 /** Its landing page and its code, set like the footer's links. */
@@ -23,7 +18,6 @@ const DRAFTS = ["Running 10 min late", "Still on for Friday?", "Thanks, see you 
  * fills the box; opened, it moves over beside the column.
  */
 export default function OutboxArticle({ open }: { open: boolean }) {
-  const router = useRouter();
   return (
     // Closed, the column laid out under the box mustn't add to the length of the front page.
     <div className="fit relative h-full w-full bg-ink" style={{ overflow: open ? "visible" : "hidden" }}>
@@ -85,17 +79,6 @@ export default function OutboxArticle({ open }: { open: boolean }) {
               {name} ↗
             </a>
           ))}
-        </div>
-        {/* The way on: the page's last project, the Retro CCD Camera. */}
-        <div className="sticky bottom-0 mt-auto flex shrink-0 items-center justify-end bg-ink pb-4 pt-5 @max-[559px]:pb-5">
-          <button
-            type="button"
-            tabIndex={open ? 0 : -1}
-            onClick={() => router.replace(ARTICLES.camera.route)}
-            className={`${WAY} text-bone hover:text-dim`}
-          >
-            <span className="border-b border-dashed border-dim pb-px">Retro CCD Camera</span> →
-          </button>
         </div>
       </article>
     </div>

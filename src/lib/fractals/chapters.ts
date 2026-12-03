@@ -12,7 +12,6 @@
  * what one article walks through.
  */
 import type { AsciiFieldId } from "@/lib/ascii/fields";
-import type { ArticleId } from "@/lib/stage/articles";
 
 import type { FractalParams } from "./renderer";
 import type { CliffordId, FlowId } from "./systems";
@@ -415,8 +414,6 @@ export interface Collection {
   chapters: Chapter[];
   /** The ASCII field on the front page. */
   field: AsciiFieldId;
-  /** The article the last picture leads on to. */
-  next?: { id: ArticleId; name: string };
 }
 
 export const FRACTALS: Collection = {
@@ -434,7 +431,6 @@ export const FRACTALS: Collection = {
     },
   ],
   field: "mandel",
-  next: { id: "player", name: "Tiny Music Player" },
 };
 
 export const ATTRACTORS: Collection = {
@@ -447,7 +443,6 @@ export const ATTRACTORS: Collection = {
     },
   ],
   field: "attractor",
-  next: { id: "outbox", name: "Agent Outbox" },
 };
 
 /** A preset's whole name: its group's, if it has one, then its own. */
