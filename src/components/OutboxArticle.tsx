@@ -53,7 +53,6 @@ export default function OutboxArticle({ open }: { open: boolean }) {
         style={{ visibility: open ? "visible" : "hidden" }}
       >
         <h3
-          data-stage-headline="outbox"
           className="font-serif-ui shrink-0 uppercase leading-[0.86] tracking-[-0.02em] text-bone [font-size:clamp(2.25rem,7cqw,4.5rem)] [text-wrap:balance] @max-[559px]:whitespace-nowrap @max-[559px]:[font-size:min(2.25rem,var(--fit))]"
           style={{ "--fit": `${(92 / advance(NAME)).toFixed(2)}cqw` } as CSSProperties}
         >

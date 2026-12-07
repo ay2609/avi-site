@@ -1,23 +1,18 @@
 /**
  * The motion engine for the stage, on GSAP.
  *
- * One transition, two variants, both directions:
+ * One transition, both directions (Dec 7, the owner's pick of four calmer drafts: "hero"). Only the art travels,
+ * from its slot on the page to its box on the stage; everything else fades. The page fades away under the art as
+ * the stage (its ground, rules, bands and side fields) fades in, and the article's words come in a block at a time,
+ * rising a few px, as the art settles: nothing types, and nothing sweeps across the page. It moves on the click.
  *
- *   iris  — a clip mask widens from the lead's slot to the viewport. Inside it
- *           the stage is already laid out; the globe grows at the mask's rate,
- *           so what the eye sees is the frame around the globe opening. The
- *           newspaper does not move.
- *   rule  — the slot's four dashed edges travel outward to become the stage's
- *           rules, and the newspaper is pushed off the grid along the axes:
- *           masthead up, rail right, below-fold down.
+ *   OPEN   0     art flies                                     0.5   "stage" (STAGE_BEZIER)
+ *          0     page fades out · stage fades in                0.3
+ *          0.16  the words, a block at a time (≤ 0.04 s apart)  0.42
+ *   CLOSE  the art flies home at 1.2× speed as the stage fades out and the page fades back in.
  *
- * Text never travels. The newspaper's labels stay where they are (covered or
- * pushed); the stage's labels are typed in once everything has landed.
- *
- *   OPEN   "fly"   0.08  globe flies · mask opens · rules /   0.80  expo.inOut
- *                        push (rule variant)
- *          "land"  0.72  stage labels type in                0.40
- *   CLOSE  the same timeline built the other way, at 1.25× speed.
+ * Before it: an iris (the stage's frame widening from the slot, Sep–Dec) with the headline flying and the words
+ * typing in; Dec 3–4 it moved on the click instead of after 0.08 s + 0.8 s of expo.inOut.
  */
 import gsap from "gsap";
 import { CustomEase } from "gsap/CustomEase";
@@ -27,6 +22,12 @@ import { useGSAP } from "@gsap/react";
 
 gsap.registerPlugin(Flip, SplitText, CustomEase, useGSAP);
 
+/** The flight's curve: off the mark at once, half way by a fifth of the time, then a long settle. */
+export const STAGE_BEZIER = [0.2, 0, 0, 1] as const;
+/** The same curve for CSS transitions that travel with the flight. */
+export const STAGE_CSS = `cubic-bezier(${STAGE_BEZIER.join(", ")})`;
+CustomEase.create("stage", `M0,0 C${STAGE_BEZIER[0]},${STAGE_BEZIER[1]} ${STAGE_BEZIER[2]},${STAGE_BEZIER[3]} 1,1`);
+
 export { gsap, Flip, SplitText, useGSAP };
 
 // Dev only: lets the console drive the ticker by hand, which is how the
@@ -35,24 +36,22 @@ if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
   (window as unknown as { __gsap?: unknown }).__gsap = { gsap };
 }
 
-/**
- * iris — the frame widens.
- * rule — the rules travel and the page is pushed off the grid.
- */
-export type Variant = "iris" | "rule";
-
 export const EASE = {
-  travel: "expo.inOut",
+  travel: "stage",
   arrive: "expo.out",
   leave: "expo.in",
 } as const;
 
 export const T = {
-  fly: 0.8,
-  type: 0.4,
-  closeSpeed: 1.25,
-  flyAt: 0.08,
-  landAt: 0.72,
+  /** The art's flight. */
+  fly: 0.5,
+  /** The page out and the stage in. */
+  fade: 0.3,
+  /** Each block of words in, and when they start. */
+  words: 0.42,
+  wordsAt: 0.16,
+  closeSpeed: 1.2,
+  flyAt: 0,
 } as const;
 
 /** Gutter between the expanded globe and the viewport edge — the label bands live here. */
@@ -140,6 +139,21 @@ export function place(el: HTMLElement, b: Box, mode: "doc" | "fixed"): void {
   });
 }
 
+/**
+ * The transform that draws an element placed at `to` over `from` instead (origin top left). Art drawn on a canvas
+ * flies this way: it's placed at its stage size once and scaled, so its canvas is sized once and keeps drawing,
+ * rather than being resized, and wiped, every frame.
+ */
+export function boxTransform(from: Box, to: Box) {
+  return {
+    x: from.left - to.left,
+    y: from.top - to.top,
+    scaleX: from.width / to.width,
+    scaleY: from.height / to.height,
+    transformOrigin: "0 0",
+  };
+}
+
 /** `clip-path: inset(...)` that shows only `b`. */
 export function insetTo(b: Box): string {
   const r = window.innerWidth - (b.left + b.width);
@@ -148,18 +162,3 @@ export function insetTo(b: Box): string {
 }
 
 export const INSET_NONE = "inset(0px 0px 0px 0px)";
-
-/** How far a pushed section travels to leave the viewport, by its edge. */
-export function pushDistance(
-  el: HTMLElement,
-  dir: "up" | "right" | "down"
-): { x: number; y: number } {
-  // Only what's still on screen needs to travel; anything already past the
-  // edge just gets the pad, so nothing ever moves the wrong way.
-  const r = el.getBoundingClientRect();
-  const pad = 12;
-  if (dir === "up") return { x: 0, y: -(Math.max(0, r.bottom) + pad) };
-  if (dir === "right")
-    return { x: Math.max(0, window.innerWidth - r.left) + pad, y: 0 };
-  return { x: 0, y: Math.max(0, window.innerHeight - r.top) + pad };
-}

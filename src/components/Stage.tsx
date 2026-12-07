@@ -30,25 +30,20 @@ import { useOpenOnClick } from "@/lib/stage/click";
 import { sfx } from "@/lib/sound/sfx";
 import {
   type Box,
-  type Variant,
   EASE,
   Flip,
   INSET_NONE,
-  SplitText,
   T,
   box,
+  boxTransform,
   gsap,
   insetTo,
   place,
   prefersReducedMotion,
-  pushDistance,
   stageBox,
   useGSAP,
 } from "@/lib/stage/motion";
 
-/** The transition (see motion.ts): "iris", or "rule" for the rule cut. */
-const FX: Variant = "iris";
-type PushDir = "up" | "right" | "down";
 
 /** A backdrop sits under every art layer on the page, over the chrome on the stage. */
 function raiseBackdrop(el: HTMLElement, staged: boolean) {
@@ -76,7 +71,7 @@ function Layer({
   id: ArticleId;
   layerRef: RefObject<HTMLDivElement | null>;
   open: boolean;
-  /** Another article has landed over it: the globe stops drawing until it's seen again. */
+  /** Another article has landed over it: its art stops drawing until it's seen again. */
   covered?: boolean;
   /** Dressed on the stage — open, or still closing. Above the chrome; the rest sit beneath it. */
   staged: boolean;
@@ -136,12 +131,30 @@ function Layer({
 const stageOf = (id: ArticleId) => stageBox(ARTICLES[id].aspect, ARTICLES[id].reads, ARTICLES[id].foot);
 
 /**
- * A stage headline that wraps (a long name, on a phone) needs a copy that
- * wraps the same way: in a set width, which the flight then tweens.
+ * Whether an article flies scaled (see `scales`): only between boxes of one shape, since a stretch would show. A
+ * phone on its side gives a reading article a wider box than its tile; that one grows at its real size.
  */
-const wraps = (el: HTMLElement) => getComputedStyle(el).whiteSpace !== "nowrap";
-const wrapGhost = (g: HTMLElement, width: number) =>
-  Object.assign(g.style, { whiteSpace: "normal", textWrap: "balance", width: `${width}px` });
+const flyScaled = (id: ArticleId, slot: Box) => {
+  if (!ARTICLES[id].scales || !slot.width || !slot.height) return false;
+  const b = stageOf(id);
+  return Math.abs(slot.width / slot.height / (b.width / b.height) - 1) < 0.03;
+};
+
+/** The blocks of words in an open article and its bands, top to bottom: each comes in on its own. */
+const BLOCKS = "h1, h2, h3, h4, p, dl, ol, ul, table, figcaption, nav, [data-typed]";
+function blocksIn(roots: (Element | null)[]): HTMLElement[] {
+  const all = roots.flatMap((r) => (r ? [...r.querySelectorAll<HTMLElement>(BLOCKS)] : []));
+  const set = new Set(all);
+  // Outermost only (a list, not each of its items), and only what's laid out.
+  return all
+    .filter((el) => {
+      for (let p = el.parentElement; p; p = p.parentElement) if (set.has(p)) return false;
+      return el.getClientRects().length > 0;
+    })
+    .map((el) => ({ el, r: el.getBoundingClientRect() }))
+    .sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left)
+    .map(({ el }) => el);
+}
 
 /**
  * The front page and its expandable articles.
@@ -153,7 +166,7 @@ const wrapGhost = (g: HTMLElement, width: number) =>
  *
  * Layers, bottom to top:
  *   <main>        the newspaper (z-0)
- *   <StageChrome> the fullscreen periphery (z-20), clip-masked during flight
+ *   <StageChrome> the fullscreen periphery (z-20), faded in over the page as the art flies
  *   art layers    (z-30) — over their slots, or the open one fixed to the stage
  */
 export default function Stage() {
@@ -161,8 +174,20 @@ export default function Stage() {
   const pathname = usePathname();
   const openId = articleForPath(pathname);
 
-  /** The article whose flight has finished — its own furniture and input come on then. */
+  /** The article that has come in to land — its own furniture and input come on then, as the flight settles. */
   const [landedId, setLandedId] = useState<ArticleId | null>(null);
+  /**
+   * The stage's side fields, made once the page is idle (or on the first open) and kept: they draw only while the
+   * stage shows, and making them on a click cost the flight's first frames.
+   */
+  const [sides, setSides] = useState(openId !== null);
+  useEffect(() => {
+    if (sides) return;
+    const idle = window.requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, 1500));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const handle = idle(() => setSides(true), { timeout: 4000 });
+    return () => cancel(handle);
+  }, [sides]);
 
   const mainRef = useRef<HTMLElement>(null);
   const chromeRef = useRef<HTMLDivElement>(null);
@@ -197,12 +222,9 @@ export default function Stage() {
   const mounted = useRef(false);
   const openedFromHome = useRef(false);
   const tlRef = useRef<gsap.core.Timeline | null>(null);
-  /** The headline in flight between the newspaper and the stage (see flyHeadline). */
-  const ghostRef = useRef<HTMLDivElement | null>(null);
   /** Each article's backdrop layer, if it has one, and which article's art is hovered. */
   const backdrops = useRef(new Map<ArticleId, HTMLDivElement>());
   const hoveredRef = useRef<ArticleId | null>(null);
-  const splitsRef = useRef<{ id: ArticleId; splits: SplitText[] } | null>(null);
 
   // --- Queries -----------------------------------------------------------
 
@@ -215,61 +237,8 @@ export default function Stage() {
         y0: chrome.querySelector<HTMLElement>('[data-rule="y0"]')!,
         y1: chrome.querySelector<HTMLElement>('[data-rule="y1"]')!,
       },
-      typed: [...chrome.querySelectorAll<HTMLElement>("[data-typed]")],
-      pushed: [...rootRef.current!.querySelectorAll<HTMLElement>("main [data-push]")],
     };
   }, []);
-
-  /** SplitText for the staged article's copy; redone when the copy changes. */
-  const chars = useCallback(() => {
-    const id = stagedRef.current;
-    if (splitsRef.current?.id !== id) {
-      splitsRef.current?.splits.forEach((s) => s.revert());
-      splitsRef.current = { id, splits: q().typed.map((el) => SplitText.create(el, { type: "words,chars" })) };
-    }
-    return splitsRef.current.splits.flatMap((s) => s.chars);
-  }, [q]);
-
-  // --- The headline --------------------------------------------------------
-  //
-  // An article with a headline on the page (`[data-headline=id]`) and one on
-  // the stage (`[data-stage-headline=id]`) flies it between the two: a copy at
-  // document level travels with the art — position and font size, so the type
-  // stays crisp — and hands over to the real one at each end.
-
-  const headlines = useCallback(
-    (id: ArticleId) => ({
-      page: mainRef.current?.querySelector<HTMLElement>(`[data-headline="${id}"]`) ?? null,
-      stage: rootRef.current?.querySelector<HTMLElement>(`[data-stage-headline="${id}"]`) ?? null,
-    }),
-    []
-  );
-
-  /** A copy of `from`, fixed over it, reading `text`. Reuses one already in flight. */
-  const ghostFrom = useCallback((from: HTMLElement, text: string) => {
-    if (ghostRef.current) return ghostRef.current;
-    const r = from.getBoundingClientRect();
-    const g = document.createElement("div");
-    g.setAttribute("aria-hidden", "true");
-    g.className =
-      "font-serif-ui pointer-events-none fixed z-40 m-0 whitespace-nowrap uppercase leading-[0.86] tracking-[-0.02em] text-bone";
-    g.textContent = text;
-    Object.assign(g.style, { left: `${r.left}px`, top: `${r.top}px`, fontSize: getComputedStyle(from).fontSize });
-    document.body.appendChild(g);
-    ghostRef.current = g;
-    return g;
-  }, []);
-
-  /** Drop any copy in flight and show both real headlines' owners again. */
-  const dropGhost = useCallback(() => {
-    ghostRef.current?.remove();
-    ghostRef.current = null;
-    rootRef.current?.querySelectorAll<HTMLElement>("[data-headline], [data-stage-headline]").forEach((el) => {
-      el.style.visibility = "";
-    });
-  }, []);
-
-  useEffect(() => () => ghostRef.current?.remove(), []);
 
   // --- The backdrop -----------------------------------------------------------
   //
@@ -358,7 +327,7 @@ export default function Stage() {
       const chrome = chromeRef.current;
       if (!layer || !chrome) return;
       const b = stageOf(id);
-      gsap.set(layer, { clearProps: "zIndex" });
+      gsap.set(layer, { clearProps: "zIndex,transform,transformOrigin" });
       place(layer, b, "fixed");
       placeRules(q().rules, b, true);
       chrome.style.setProperty("--sx", `${b.left}px`);
@@ -395,181 +364,127 @@ export default function Stage() {
   // --- Timelines -----------------------------------------------------------
 
   /**
-   * The open, built from wherever the article currently is. Paused; the
-   * caller plays it. Leaves the chrome visible and the art on the stage
-   * (visually still home, at progress 0).
+   * What a transition left on the page, the stage and the layers (`parts`), and on the words (`blocks`: they finish
+   * after the stage does, so they're left as they are until the next change). Cleared before anything else is built.
+   */
+  const touched = useRef<{ parts: HTMLElement[]; blocks: HTMLElement[] }>({ parts: [], blocks: [] });
+  const clearTouched = useCallback((parts = true, blocks = true) => {
+    const t = touched.current;
+    // Not visibility: the page and the stage keep theirs (set outright, not tweened).
+    if (parts && t.parts.length) gsap.set(t.parts, { clearProps: "opacity,transform,transformOrigin" });
+    if (blocks && t.blocks.length) gsap.set(t.blocks, { clearProps: "opacity,visibility,transform" });
+    if (parts) t.parts = [];
+    if (blocks) t.blocks = [];
+  }, []);
+
+  /**
+   * The open, built from wherever the article is. Paused; the caller plays it. Only the art travels, from its slot
+   * to its stage box (the owner's pick of four calmer drafts, Dec 7: "hero"). The page fades away under it as the
+   * stage fades in, and the article's words come in a block at a time, rising a few px, as the art settles. The
+   * article has landed from the start, so its words are laid out where they'll stay and only wait for their turn.
    */
   const buildOpen = useCallback(
-    (id: ArticleId, variant: Variant) => {
+    (id: ArticleId) => {
       const main = mainRef.current!;
       const layer = layerRefs[id].current!;
       const chrome = chromeRef.current!;
       const slot = slotRefs[id].current!;
-      const { rules, pushed } = q();
-      const cs = chars();
-
       const slotBox = box(slot.getBoundingClientRect());
-      const state = Flip.getState(layer);
+      const state = flyScaled(id, slotBox) ? null : Flip.getState(layer);
       chrome.style.visibility = "visible";
       placeStage(id);
-
-      let ruleFrom: Flip.FlipState | null = null;
-      if (variant === "rule") {
-        placeRules(rules, slotBox, false);
-        ruleFrom = Flip.getState(Object.values(rules));
-        placeRules(rules, stageOf(id), true);
+      const b = stageOf(id);
+      const backdrop = backdrops.current.get(id);
+      for (const [other, el] of backdrops.current) if (other !== id) gsap.set(el, { autoAlpha: 0 });
+      if (backdrop) {
+        raiseBackdrop(backdrop, true);
+        gsap.set(backdrop, { clipPath: INSET_NONE, autoAlpha: 1, "--backdrop": BACKDROP.opacity, ...spotFor(b) });
       }
-
-      // The headline: where it lands is measured now, with the art in its
-      // stage box and before the Flip below puts it back visually.
-      const head = headlines(id);
-      let headTo: { left: number; top: number; fontSize: string; width?: number } | null = null;
-      let ghost: HTMLDivElement | null = null;
-      if (head.page && head.stage) {
-        head.stage.style.visibility = "";
-        const r = head.stage.getBoundingClientRect();
-        headTo = { left: r.left, top: r.top, fontSize: getComputedStyle(head.stage).fontSize };
-        ghost = ghostFrom(head.page, head.page.textContent ?? "");
-        if (wraps(head.stage)) {
-          wrapGhost(ghost, head.page.offsetWidth);
-          headTo.width = r.width;
-        }
-        head.page.style.visibility = "hidden";
-      }
+      const ground = backdrop ? [chrome, backdrop] : [chrome];
+      touched.current.parts = [main, layer, ...ground];
 
       const tl = gsap.timeline({
         paused: true,
         defaults: { ease: EASE.travel },
         onComplete: () => {
-          if (!openRef.current) return;
+          if (openRef.current !== id) return;
           main.style.visibility = "hidden";
-          setLandedId(openRef.current);
-          // Hand over once the stage's own headline has rendered: two frames.
-          const g = ghostRef.current;
-          ghostRef.current = null;
-          if (g) requestAnimationFrame(() => requestAnimationFrame(() => g.remove()));
+          clearTouched(true, false);
         },
       });
-      tl.addLabel("fly", T.flyAt).addLabel("land", T.landAt);
-      tl.add(Flip.from(state, { duration: T.fly, ease: EASE.travel }), "fly");
-      tl.fromTo(chrome, { clipPath: insetTo(slotBox) }, { clipPath: INSET_NONE, duration: T.fly }, "fly");
-      if (ghost && headTo) tl.to(ghost, { ...headTo, duration: T.fly }, "fly");
-      for (const [other, el] of backdrops.current) if (other !== id) gsap.set(el, { autoAlpha: 0 });
-      const backdrop = backdrops.current.get(id);
-      if (backdrop) {
-        raiseBackdrop(backdrop, true);
-        tl.fromTo(
-          backdrop,
-          { clipPath: insetTo(slotBox), "--backdrop": BACKDROP.preview, ...spotFor(slotBox) },
-          {
-            clipPath: INSET_NONE,
-            "--backdrop": BACKDROP.opacity,
-            ...spotFor(stageOf(id)),
-            duration: T.fly,
-          },
-          "fly"
-        );
-        tl.to(backdrop, { autoAlpha: 1, duration: 0.2, ease: "power1.out" }, 0);
-      }
-      if (ruleFrom) {
-        tl.add(Flip.from(ruleFrom, { duration: T.fly, ease: EASE.travel }), "fly");
-        tl.to(
-          pushed,
-          {
-            x: (_, el: HTMLElement) => pushDistance(el, el.dataset.push as PushDir).x,
-            y: (_, el: HTMLElement) => pushDistance(el, el.dataset.push as PushDir).y,
-            duration: T.fly,
-          },
-          "fly"
-        );
-      }
-      tl.fromTo(cs, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.01, stagger: { each: T.type / cs.length } }, "land");
-      // The labels typing in chatter as they go.
-      tl.call(() => sfx.chatter(cs.length, T.type), undefined, "land");
+      tl.call(() => void (openRef.current === id && setLandedId(id)), undefined, 0);
+      // The words, found once the stage is placed and held back before React shows them.
+      tl.call(
+        () => {
+          const blocks = blocksIn([layer, chrome]);
+          touched.current.blocks = blocks;
+          gsap.fromTo(
+            blocks,
+            { autoAlpha: 0, y: 8 },
+            {
+              autoAlpha: 1,
+              y: 0,
+              duration: T.words,
+              ease: "power2.out",
+              stagger: Math.min(0.04, 0.3 / Math.max(1, blocks.length)),
+              delay: T.wordsAt,
+            }
+          );
+        },
+        undefined,
+        0.001
+      );
+      tl.to(main, { opacity: 0, duration: T.fade, ease: "power1.out" }, 0);
+      tl.fromTo(ground, { opacity: 0 }, { opacity: 1, duration: T.fade, ease: "power1.inOut" }, 0);
+      if (state) tl.add(Flip.from(state, { duration: T.fly, ease: EASE.travel }), 0);
+      else tl.fromTo(layer, boxTransform(slotBox, b), { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: T.fly }, 0);
       return tl;
     },
-    [layerRefs, slotRefs, q, chars, placeStage, placeRules, headlines, ghostFrom]
+    [layerRefs, slotRefs, placeStage, clearTouched]
   );
 
-  /** The close, from the stage back home. Plays immediately. */
+  /** The close, from the stage back home: the art flies back to its slot as the page fades in over the stage. */
   const buildClose = useCallback(
-    (id: ArticleId, variant: Variant) => {
+    (id: ArticleId) => {
+      const main = mainRef.current!;
       const layer = layerRefs[id].current!;
       const chrome = chromeRef.current!;
       const slot = slotRefs[id].current!;
-      const { rules, pushed } = q();
-      const cs = chars();
       const slotBox = box(slot.getBoundingClientRect());
-
-      // The headline goes home as the page's word (the walkthrough may be on
-      // another chapter; the board is going back to chapter 00 as well). The
-      // copy starts over the stage's headline, so it's made before anything moves.
-      const head = headlines(id);
-      let ghost: HTMLDivElement | null = null;
-      if (head.page && (ghostRef.current || head.stage)) {
-        ghost = ghostFrom(head.stage!, head.page.textContent ?? "");
-        ghost.textContent = head.page.textContent ?? "";
-        if (head.stage && wraps(head.stage))
-          wrapGhost(ghost, parseFloat(getComputedStyle(head.stage).maxWidth) || head.stage.offsetWidth);
-        if (head.stage) head.stage.style.visibility = "hidden";
-        head.page.style.visibility = "hidden";
-      }
-
-      const state = Flip.getState(layer);
-      const ruleFrom = variant === "rule" ? Flip.getState(Object.values(rules)) : null;
-      // The slot sits inside sections the rule variant has pushed away —
-      // measure with the push undone, then put it back so the timeline can
-      // animate it home.
-      const offsets = pushed.map((el) => ({
-        x: gsap.getProperty(el, "x") as number,
-        y: gsap.getProperty(el, "y") as number,
-      }));
-      gsap.set(pushed, { x: 0, y: 0 });
+      const b = stageOf(id);
+      // Scaled art goes home at its page size at once and is drawn up to the stage's from there: a little soft
+      // while it moves fast, and sharp at rest (drawn down, a canvas's hairlines fade).
+      const state = flyScaled(id, slotBox) ? null : Flip.getState(layer);
       placeHome(id);
-      const pageBox = head.page?.getBoundingClientRect();
-      pushed.forEach((el, i) => gsap.set(el, offsets[i]));
-      if (ruleFrom) placeRules(rules, slotBox, false);
-
       const backdrop = backdrops.current.get(id);
+      const ground = backdrop ? [chrome, backdrop] : [chrome];
+      touched.current.parts = [main, layer, ...ground];
+
       const tl = gsap.timeline({
         defaults: { ease: EASE.travel },
         onComplete: () => {
-          if (!openRef.current) {
-            chrome.style.visibility = "hidden";
-            gsap.set(pushed, { clearProps: "transform" });
-            placeAll();
-            dropGhost();
-            if (backdrop) {
-              raiseBackdrop(backdrop, false);
-              if (hoveredRef.current !== id) gsap.to(backdrop, { autoAlpha: 0, duration: 0.3, ease: "power1.out" });
-            }
+          if (openRef.current) return;
+          chrome.style.visibility = "hidden";
+          clearTouched();
+          placeAll();
+          if (backdrop) {
+            raiseBackdrop(backdrop, false);
+            // Still pointed at, it goes back to previewing in the slot.
+            if (hoveredRef.current === id) {
+              windowOnSlot(id);
+              gsap.set(backdrop, { autoAlpha: 1, "--backdrop": BACKDROP.preview });
+            } else gsap.set(backdrop, { autoAlpha: 0 });
           }
         },
       });
-      tl.timeScale(T.closeSpeed);
-      tl.addLabel("lift", 0).addLabel("fly", T.flyAt);
-      tl.to(cs, { autoAlpha: 0, duration: 0.01, stagger: { each: 0.15 / cs.length, from: "end" } }, "lift");
-      tl.add(Flip.from(state, { duration: T.fly, ease: EASE.travel }), "lift");
-      tl.fromTo(chrome, { clipPath: INSET_NONE }, { clipPath: insetTo(slotBox), duration: T.fly }, "lift");
-      if (backdrop)
-        tl.fromTo(
-          backdrop,
-          { clipPath: INSET_NONE, "--backdrop": BACKDROP.opacity, ...spotFor(stageOf(id)) },
-          { clipPath: insetTo(slotBox), "--backdrop": BACKDROP.preview, ...spotFor(slotBox), duration: T.fly },
-          "lift"
-        );
-      if (ghost && head.page && pageBox) {
-        const fontSize = getComputedStyle(head.page).fontSize;
-        const width = ghost.style.width ? { width: head.page.offsetWidth } : {};
-        tl.to(ghost, { left: pageBox.left, top: pageBox.top, fontSize, ...width, duration: T.fly }, "lift");
-      }
-      if (ruleFrom) {
-        tl.add(Flip.from(ruleFrom, { duration: T.fly, ease: EASE.travel }), "lift");
-        tl.to(pushed, { x: 0, y: 0, duration: T.fly }, "lift");
-      }
+      const fly = T.fly / T.closeSpeed;
+      if (state) tl.add(Flip.from(state, { duration: fly, ease: EASE.travel }), 0);
+      else tl.fromTo(layer, boxTransform(b, slotBox), { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: fly }, 0);
+      tl.to(ground, { opacity: 0, duration: T.fade * 0.9, ease: "power1.inOut" }, 0);
+      tl.fromTo(main, { opacity: 0 }, { opacity: 1, duration: T.fade, ease: "power1.out" }, 0.06);
       return tl;
     },
-    [layerRefs, slotRefs, q, chars, placeHome, placeRules, placeAll, headlines, ghostFrom, dropGhost]
+    [layerRefs, slotRefs, placeHome, placeAll, clearTouched, windowOnSlot]
   );
 
   // --- Navigation ----------------------------------------------------------
@@ -616,10 +531,8 @@ export default function Stage() {
       if (!main || !chrome) return;
 
       const html = document.documentElement;
-      const variant = FX;
-      const { pushed } = q();
-
       tlRef.current?.kill();
+      clearTouched();
       // First paint, reduced motion, or a jump straight from one article to
       // another (browser history): no flight, just the right placements.
       const instant = !mounted.current || prefersReducedMotion() || (prev && openId && prev !== openId);
@@ -629,9 +542,9 @@ export default function Stage() {
         html.style.overflow = "hidden";
         main.inert = true;
         chrome.style.visibility = "visible";
+        setSides(true);
 
         if (instant) {
-          dropGhost();
           placeAll();
           for (const [id, el] of backdrops.current) {
             raiseBackdrop(el, id === openId);
@@ -647,13 +560,11 @@ export default function Stage() {
                 : { autoAlpha: 0 }
             );
           }
-          gsap.set(chrome, { clipPath: INSET_NONE });
-          gsap.set(chars(), { autoAlpha: 1 });
           main.style.visibility = "hidden";
           setLandedId(openId);
           return;
         }
-        tlRef.current = buildOpen(openId, variant).play();
+        tlRef.current = buildOpen(openId).play();
         sfx.sweep(true, T.fly);
       } else {
         setLandedId(null);
@@ -662,17 +573,15 @@ export default function Stage() {
         main.style.visibility = "";
 
         if (instant || !prev) {
-          dropGhost();
           placeAll();
           for (const el of backdrops.current.values()) {
             raiseBackdrop(el, false);
             gsap.set(el, { autoAlpha: 0 });
           }
           chrome.style.visibility = "hidden";
-          gsap.set(pushed, { clearProps: "transform" });
           return;
         }
-        tlRef.current = buildClose(prev, variant);
+        tlRef.current = buildClose(prev);
         sfx.sweep(false, T.fly / T.closeSpeed);
       }
     },
@@ -684,7 +593,7 @@ export default function Stage() {
       <SoundBoard />
       <LiveIcon />
       <Newspaper mainRef={mainRef} slotRefs={slotRefs} onOpen={open} />
-      <StageChrome chromeRef={chromeRef} article={staged} live={openId !== null} onClose={close} />
+      <StageChrome chromeRef={chromeRef} article={staged} live={sides} onClose={close} />
       {ARTICLE_IDS.map((id) => {
         const field = ARTICLES[id].backdrop;
         if (!field) return null;
@@ -721,6 +630,7 @@ export default function Stage() {
         layerRef={layerRefs.watch}
         open={openId === "watch"}
         staged={staged.id === "watch"}
+        covered={landedId !== null && landedId !== "watch"}
         ring={false}
         onOpen={() => open("watch")}
         onHover={(on) => hover("watch", on)}
@@ -734,6 +644,7 @@ export default function Stage() {
         layerRef={layerRefs.player}
         open={openId === "player"}
         staged={staged.id === "player"}
+        covered={landedId !== null && landedId !== "player"}
         ring={false}
         onOpen={() => open("player")}
         onHover={(on) => hover("player", on)}
@@ -746,6 +657,7 @@ export default function Stage() {
         layerRef={layerRefs.drone}
         open={openId === "drone"}
         staged={staged.id === "drone"}
+        covered={landedId !== null && landedId !== "drone"}
         ring={false}
         onOpen={() => open("drone")}
         onHover={(on) => hover("drone", on)}
@@ -758,6 +670,7 @@ export default function Stage() {
         layerRef={layerRefs.fractals}
         open={openId === "fractals"}
         staged={staged.id === "fractals"}
+        covered={landedId !== null && landedId !== "fractals"}
         ring={false}
         onOpen={() => open("fractals")}
         onHover={(on) => hover("fractals", on)}
@@ -771,6 +684,7 @@ export default function Stage() {
         layerRef={layerRefs.attractors}
         open={openId === "attractors"}
         staged={staged.id === "attractors"}
+        covered={landedId !== null && landedId !== "attractors"}
         ring={false}
         onOpen={() => open("attractors")}
         onHover={(on) => hover("attractors", on)}
@@ -788,6 +702,7 @@ export default function Stage() {
         layerRef={layerRefs.outbox}
         open={openId === "outbox"}
         staged={staged.id === "outbox"}
+        covered={landedId !== null && landedId !== "outbox"}
         ring={false}
         onOpen={() => open("outbox")}
         onHover={(on) => hover("outbox", on)}
@@ -800,6 +715,7 @@ export default function Stage() {
         layerRef={layerRefs.camera}
         open={openId === "camera"}
         staged={staged.id === "camera"}
+        covered={landedId !== null && landedId !== "camera"}
         ring={false}
         onOpen={() => open("camera")}
         onHover={(on) => hover("camera", on)}

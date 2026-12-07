@@ -104,7 +104,14 @@ export class FractalEngine {
     return this.renderer;
   }
 
-  /** The article's place: on the page, flying, or landed on the stage. */
+  /** Set up the renderer and draw the cover's still ahead of an open (the canvas is hidden on the page). */
+  prewarm(): void {
+    if (this.mode !== "page" || this.renderer) return;
+    this.ensureRenderer();
+    this.drawCoverStill();
+  }
+
+    /** The article's place: on the page, flying, or landed on the stage. */
   setOpen(open: boolean, landed: boolean): void {
     const next: Mode = !open ? "page" : landed ? "stage" : "flying";
     if (next === this.mode) return;

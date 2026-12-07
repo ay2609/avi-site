@@ -23,6 +23,12 @@ export interface Article {
   reads?: boolean;
   /** Room kept under the box on a wide screen for what sits below the art, px. */
   foot?: number;
+  /**
+   * Its art is drawn on a canvas, so it flies scaled: placed at its stage size from the first frame, so the canvas
+   * is sized once and keeps drawing. Art laid out in the page (photos, words, SVG) flies at its real size instead,
+   * so its layout moves with the box.
+   */
+  scales?: boolean;
 }
 
 export const ARTICLES: Record<ArticleId, Article> = {
@@ -34,6 +40,7 @@ export const ARTICLES: Record<ArticleId, Article> = {
     touch: "Drag to orbit",
     backdrop: "crate",
     title: "Globe — Avi Yadava",
+    scales: true,
   },
   watch: {
     id: "watch",
@@ -43,6 +50,7 @@ export const ARTICLES: Record<ArticleId, Article> = {
     touch: "Swipe up to walk through",
     title: "Custom Digital Watch — Avi Yadava",
     reads: true,
+    scales: true,
   },
   player: {
     id: "player",
@@ -52,6 +60,7 @@ export const ARTICLES: Record<ArticleId, Article> = {
     touch: "Swipe up to walk through",
     title: "Tiny Music Player — Avi Yadava",
     reads: true,
+    scales: true,
   },
   drone: {
     id: "drone",
@@ -61,6 +70,7 @@ export const ARTICLES: Record<ArticleId, Article> = {
     touch: "Swipe up to walk through",
     title: "Classroom Drone — Avi Yadava",
     reads: true,
+    scales: true,
   },
   fractals: {
     id: "fractals",
@@ -71,6 +81,7 @@ export const ARTICLES: Record<ArticleId, Article> = {
     title: "Fractals — Avi Yadava",
     reads: true,
     foot: 136,
+    scales: true,
   },
   attractors: {
     id: "attractors",
@@ -81,6 +92,7 @@ export const ARTICLES: Record<ArticleId, Article> = {
     title: "Chaotic Attractors — Avi Yadava",
     reads: true,
     foot: 136,
+    scales: true,
   },
   outbox: {
     id: "outbox",

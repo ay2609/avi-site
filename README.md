@@ -2,7 +2,7 @@
 
 My personal website, live at [aviyadava.com](https://aviyadava.com/) (halcyn.dev redirects there).
 
-It's laid out like the front page of a newspaper where every article is a picture. Spin the globe and bend its projection (bend it past halfway and the whole page turns to paper, and stays that way next visit), open the watch to take my smartwatch's board apart one chapter at a time, do the same with the Tiny Music Player I'm building now and the drone we teach with at BYM, the drone education company I co-founded, or open Fractals to walk through live ports of the code I wrote in high school, from the Mandelbrot set to chaotic attractors. Clicking an article grows it to full screen at its own address, and Esc folds it back into the page. Every article opens from the keyboard too, and motion respects reduced-motion settings.
+It's laid out like the front page of a newspaper where every article is a picture. Spin the globe and bend its projection (bend it past halfway and the whole page turns to paper, and stays that way next visit), open the watch to take my smartwatch's board apart one chapter at a time, do the same with the Tiny Music Player I'm building now and the drone we teach with at BYM, the drone education company I co-founded, or open Fractals to walk through live ports of the code I wrote in high school, from the Mandelbrot set to chaotic attractors. Clicking an article carries its picture to full screen at its own address as the page fades away, and Esc takes it back. Every article opens from the keyboard too, and motion respects reduced-motion settings.
 
 ## Development
 
@@ -25,7 +25,7 @@ Cloudflare deploys `main` automatically after a push: Workers Builds runs `npm c
 
 A project is a tile on the front page and an article at its own route. DESIGN.md says how it should look; read it first.
 
-1. `src/lib/stage/articles.ts`: add its `ArticleId` and entry (route, aspect, kicker, controls, title).
+1. `src/lib/stage/articles.ts`: add its `ArticleId` and entry (route, aspect, kicker, controls, title, and `scales: true` if its art is drawn on a canvas).
 2. `src/components/Newspaper.tsx`: add its full name to `TITLES` and an `<Article>` tile with one line of copy.
 3. `src/components/Stage.tsx`: add its slot and layer refs and a `<Layer>` with its art; `src/lib/sound/sfx.ts`: its hover note.
 4. `src/app/(site)/<id>/page.tsx` and `opengraph-image.tsx` (an `articleCard`).

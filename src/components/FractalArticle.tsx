@@ -131,6 +131,41 @@ export default function FractalArticle({
     engineRef.current?.setOpen(open, landed);
   }, [open, landed]);
 
+  // Start the picture's renderer when a reader points at the tile (or touches it), not on the click: it takes a
+  // few frames to set up, which used to land on the first frames of the flight.
+  useEffect(() => {
+    const targets = [document.querySelector(`[data-article="${id}"]`), hostRef.current?.closest("[data-layer]")];
+    const warm = () => engineRef.current?.prewarm();
+    for (const t of targets) {
+      t?.addEventListener("pointerenter", warm);
+      t?.addEventListener("pointerdown", warm);
+      t?.addEventListener("focusin", warm);
+    }
+    return () => {
+      for (const t of targets) {
+        t?.removeEventListener("pointerenter", warm);
+        t?.removeEventListener("pointerdown", warm);
+        t?.removeEventListener("focusin", warm);
+      }
+    };
+  }, [id]);
+
+  // The ASCII's type is set in container units, fixed to the box's width on the page, so its grid stays the same
+  // when the box flies at its stage size, scaled (see `scales` in articles.ts).
+  const asciiRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = asciiRef.current;
+    if (!el) return;
+    const fit = () => {
+      if (stateRef.current.open || !el.clientWidth) return;
+      el.style.setProperty("--ascii-size", `${((ASCII_SIZE / el.clientWidth) * 100).toFixed(4)}cqw`);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   useEffect(() => {
     const el = overlayRef.current;
     if (!el) return;
@@ -269,12 +304,11 @@ export default function FractalArticle({
 
   const visible = open && landed;
 
-  /** Type in every `[data-typed]` under `root` (except `skip`), over `seconds`. */
-  const type = useCallback((root: Element | null, seconds: number, skip?: string) => {
+  /** Type in every `[data-typed]` under `root`, over `seconds`. */
+  const type = useCallback((root: Element | null, seconds: number) => {
     if (!root) return () => {};
-    const selector = skip ? `[data-typed]:not(${skip})` : "[data-typed]";
     // Words as well as chars, so a wrapping line still breaks between words.
-    const splits = [...root.querySelectorAll<HTMLElement>(selector)].map((el) =>
+    const splits = [...root.querySelectorAll<HTMLElement>("[data-typed]")].map((el) =>
       SplitText.create(el, { type: "words,chars" })
     );
     const chars = splits.flatMap((s) => s.chars);
@@ -290,15 +324,15 @@ export default function FractalArticle({
     };
   }, []);
 
-  // On landing the headline is already in place — it flew there — so nothing is typed.
-  // A new chapter types its headline in; the words beside it come straight on.
+  // On landing the stage brings the words in, a block at a time (see Stage); a change of chapter types its own.
   const wasVisible = useRef(false);
   useLayoutEffect(() => {
     const landing = visible && !wasVisible.current;
     wasVisible.current = visible;
     if (!visible) return;
     const copy = overlayRef.current?.querySelector("[data-chapter-copy]") ?? null;
-    return type(copy, 0.45, landing ? "[data-flies]" : undefined);
+    if (landing) return;
+    return type(copy, 0.45);
   }, [visible, chapter, type]);
 
   /** One chapter has no need of an index. */
@@ -329,11 +363,12 @@ export default function FractalArticle({
       >
         {/* The front page: the Mandelbrot set in ASCII. It hands over to the canvas as the article opens. */}
         <div
+          ref={asciiRef}
           aria-hidden
-          className="absolute inset-0 transition-opacity duration-300 ease-out"
+          className="absolute inset-0 transition-opacity duration-300 ease-out [container-type:size]"
           style={{ opacity: open ? 0 : 1 }}
         >
-          <AsciiPanel field={collection.field} style={{ fontSize: ASCII_SIZE }} />
+          <AsciiPanel field={collection.field} style={{ fontSize: `var(--ascii-size, ${ASCII_SIZE}px)` }} />
         </div>
         <canvas
           ref={glRef}
@@ -368,11 +403,8 @@ export default function FractalArticle({
           <div
             className={`absolute left-4 top-4 @max-[419px]:top-[calc(100%+14px)] [@media(max-height:479px)]:!left-[calc(100%+16px)] [@media(max-height:479px)]:!top-0`}
           >
-            {/* The newspaper's headline flies here when the article opens (see Stage). */}
             <h3
               data-typed
-              data-flies
-              data-stage-headline={id}
               className="font-serif-ui whitespace-nowrap uppercase leading-[0.86] tracking-[-0.02em] text-bone"
               style={{ fontSize: `min(clamp(2.25rem, 7cqw, 4.5rem), ${(92 / advance(c.headline)).toFixed(2)}cqw)` }}
             >

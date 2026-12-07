@@ -1,11 +1,20 @@
 "use client";
 
-import type { Ref } from "react";
+import { type Ref, useSyncExternalStore } from "react";
 
 import { HIT, LABEL } from "@/components/furniture";
 import ThemeSwitch from "@/components/ThemeSwitch";
 import IsoField from "@/lib/iso/IsoField";
 import type { Article } from "@/lib/stage/articles";
+
+/** The side fields only exist where there's room for them (not a phone), so a phone doesn't pay for two canvases. */
+const WIDE = "(min-width: 640px)";
+const onWide = (fn: () => void) => {
+  const mq = window.matchMedia(WIDE);
+  mq.addEventListener("change", fn);
+  return () => mq.removeEventListener("change", fn);
+};
+const useWide = () => useSyncExternalStore(onWide, () => window.matchMedia(WIDE).matches, () => false);
 
 /** The cells beside the box, left and right, between the rules above and below it. */
 const SIDES = [
@@ -21,10 +30,10 @@ const SIDES = [
  * controls below, and at the sides the front page's isovalues, quieter and flatter (Nov 6). Touch screens get their own words for both: no
  * Esc key to name, and swipes rather than a wheel.
  *
- * Rule geometry is set from JS (see Stage.placeRules) so the rule variant can
- * fly them in from the slot's edges. Text carries `data-typed` and is typed
- * in, character by character, once everything has landed. Keyed by article
- * so a change of copy remounts the text nodes.
+ * Rule geometry is set from JS (see Stage.placeRules). The chrome fades in over
+ * the page as the art flies, and its text comes in with the article's words, a
+ * block at a time (`data-typed` marks the bands' words). Keyed by article so a
+ * change of copy remounts the text nodes.
  */
 export default function StageChrome({
   chromeRef,
@@ -34,18 +43,26 @@ export default function StageChrome({
 }: {
   chromeRef: Ref<HTMLDivElement>;
   article: Article;
-  /** An article is open: the side fields draw only then (hidden by visibility, they'd still run). */
+  /** Make the side fields (they draw only while the stage shows: see IsoField). */
   live: boolean;
   onClose: () => void;
 }) {
   const rule = "absolute border-dashed border-rule";
   const band = `${LABEL} absolute flex`;
+  const wide = useWide();
 
   return (
-    <div ref={chromeRef} data-stage-chrome className="invisible fixed inset-0 z-20 bg-ink">
+    // The box starts empty (0 × 0) until the stage places one, so the side fields, made ahead of the first open,
+    // start as nothing rather than full-screen fields set up at idle (that cost the GPU a quarter of a second).
+    <div
+      ref={chromeRef}
+      data-stage-chrome
+      className="invisible fixed inset-0 z-20 bg-ink [--sh:0px] [--sw:0px] [--sx:0px] [--sy:0px]"
+    >
       {/* The margins beside the box, filled with the front page's seam (the owner's pick over the corners, Nov 6):
           under the rules, so they still frame it. Not on a phone, where the margins are slivers. */}
       {live &&
+        wide &&
         SIDES.map((style, k) => (
           <div key={k} aria-hidden className="absolute overflow-hidden max-sm:hidden" style={style}>
             {/* Quieter than the seam: wider contours, nearer the ground, and flatter (short trails: the seam's

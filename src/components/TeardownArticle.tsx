@@ -7,7 +7,7 @@ import EndMark from "@/components/EndMark";
 import { advance, DATA, LABEL, WAY } from "@/components/furniture";
 import { sfx } from "@/lib/sound/sfx";
 import { ARTICLES, type ArticleId } from "@/lib/stage/articles";
-import { gsap, prefersReducedMotion, SplitText, stageBox, T } from "@/lib/stage/motion";
+import { gsap, prefersReducedMotion, SplitText, STAGE_CSS, stageBox, T } from "@/lib/stage/motion";
 import type { Device, Playing } from "@/lib/teardown/device";
 import { type Anchor, type FrameInfo, TeardownEngine } from "@/lib/teardown/engine";
 
@@ -136,8 +136,6 @@ function Closed({ text }: { text: string }) {
 const COVER_ASPECT = 1512 / 1209;
 /** The cover filling its box, as it does on the page. */
 const FILL: CSSProperties = { top: 0, left: 0, right: 0, bottom: 0 };
-/** The stage's travel ease, expo.inOut, as CSS. */
-const TRAVEL_CSS = "cubic-bezier(0.87, 0, 0.13, 1)";
 
 /**
  * Where the cover sits on the stage, as fractions of the stage box: beside the column (its CSS clamp), with 16px of
@@ -443,7 +441,7 @@ export default function TeardownArticle({
     const instant = !coverSeen.current || (open && landed) || prefersReducedMotion();
     coverSeen.current = true;
     const [s, delay] = open ? [T.fly, T.flyAt] : [T.fly / T.closeSpeed, 0];
-    const move = ["top", "left", "right", "bottom"].map((k) => `${k} ${s}s ${TRAVEL_CSS} ${delay}s`).join(", ");
+    const move = ["top", "left", "right", "bottom"].map((k) => `${k} ${s}s ${STAGE_CSS} ${delay}s`).join(", ");
     Object.assign(el.style, open ? coverSpot(id) : FILL, { transition: instant ? "opacity 0.5s" : `${move}, opacity 0.5s` });
     if (!open) return;
     const onResize = () => Object.assign(el.style, coverSpot(id), { transition: "opacity 0.5s" });
@@ -451,11 +449,10 @@ export default function TeardownArticle({
     return () => window.removeEventListener("resize", onResize);
   }, [open, landed, id]);
 
-  /** Type in every `[data-typed]` under `root` (except `skip`), over `seconds`. */
-  const type = useCallback((root: Element | null, seconds: number, skip?: string) => {
+  /** Type in every `[data-typed]` under `root`, over `seconds`. */
+  const type = useCallback((root: Element | null, seconds: number) => {
     if (!root) return () => {};
-    const selector = skip ? `[data-typed]:not(${skip})` : "[data-typed]";
-    const splits = [...root.querySelectorAll<HTMLElement>(selector)].map((el) =>
+    const splits = [...root.querySelectorAll<HTMLElement>("[data-typed]")].map((el) =>
       // words as well as chars, so a wrapping line still breaks between words
       SplitText.create(el, { type: "words,chars" })
     );
@@ -472,15 +469,15 @@ export default function TeardownArticle({
     };
   }, []);
 
-  // On landing the headline is already in place — it flew there — so nothing
-  // is typed; on a change of chapter it is.
+  // On landing the stage brings the words in, a block at a time (see Stage); a change of chapter types its own.
   const wasVisible = useRef(false);
   useLayoutEffect(() => {
     const landing = visible && !wasVisible.current;
     wasVisible.current = visible;
     if (!visible) return;
     const copy = overlayRef.current?.querySelector("[data-chapter-copy]") ?? null;
-    return type(copy, 0.4, landing ? "[data-flies]" : undefined);
+    if (landing) return;
+    return type(copy, 0.4);
   }, [visible, chapter, type]);
 
   const marksOn = visible && settled && (CHAPTERS[chapter].callouts.length > 0 || !!CHAPTERS[chapter].trace);
@@ -555,8 +552,7 @@ export default function TeardownArticle({
         style={{ visibility: visible ? "visible" : "hidden", overflow: open ? "visible" : "hidden" }}
       >
         {/* The words, in a column beside the board. Positions come from container
-            queries, not state, so the stage can measure where the headline will
-            land the moment the box is placed. */}
+            queries, not state, so they're in their places the moment the box is. */}
         {/* In from the box's top and left by a pixel: the stage's rules on those edges lie just inside it, and the
             column's ground would hide them. */}
         <article
@@ -564,32 +560,29 @@ export default function TeardownArticle({
           data-story
           className="pointer-events-auto absolute bottom-0 left-px top-px flex w-[clamp(18rem,33cqw,24rem)] flex-col overflow-y-auto border-r border-dashed border-rule bg-ink px-4 pt-4 @max-[559px]:inset-y-auto @max-[559px]:left-0 @max-[559px]:top-full @max-[559px]:h-[calc(100dvh-44px-75cqw)] @max-[559px]:w-full @max-[559px]:border-r-0 @max-[559px]:pt-2"
         >
-          {/* The chapters as ticks, on a phone: the index's job in a line, tall enough for a thumb. */}
-          {compact && (
-            <ol className="mb-1 flex shrink-0 gap-1">
-              {CHAPTERS.map((ch, k) => (
-                <li key={ch.id} className="flex-1">
-                  <button
-                    type="button"
-                    aria-label={`Chapter ${k + 1}: ${nameOf(k)}`}
-                    aria-current={k === chapter ? "step" : undefined}
-                    tabIndex={visible ? 0 : -1}
-                    onClick={() => go(k)}
-                    className="flex h-7 w-full cursor-pointer items-center"
-                  >
-                    <span className={`block w-full ${k <= chapter ? "h-[2px] bg-bone" : "h-px bg-rule"}`} />
-                  </button>
-                </li>
-              ))}
-            </ol>
-          )}
+          {/* The chapters as ticks, on a phone: the index's job in a line, tall enough for a thumb. Shown by the box's
+              width, not state, so the words are laid out right the moment the stage places the box (state would only
+              catch up a frame later, and the words under them would jump). */}
+          <ol className="mb-1 hidden shrink-0 gap-1 @max-[559px]:flex">
+            {CHAPTERS.map((ch, k) => (
+              <li key={ch.id} className="flex-1">
+                <button
+                  type="button"
+                  aria-label={`Chapter ${k + 1}: ${nameOf(k)}`}
+                  aria-current={k === chapter ? "step" : undefined}
+                  tabIndex={visible ? 0 : -1}
+                  onClick={() => go(k)}
+                  className="flex h-7 w-full cursor-pointer items-center"
+                >
+                  <span className={`block w-full ${k <= chapter ? "h-[2px] bg-bone" : "h-px bg-rule"}`} />
+                </button>
+              </li>
+            ))}
+          </ol>
 
           <div data-chapter-copy key={c.id} className="contents">
-            {/* The newspaper's headline flies here when the article opens (see Stage). */}
             <h3
               data-typed
-              data-flies
-              data-stage-headline={id}
               className="font-serif-ui shrink-0 uppercase leading-[0.86] tracking-[-0.02em] text-bone [font-size:clamp(2.25rem,7cqw,4.5rem)] [text-wrap:balance] @max-[559px]:whitespace-nowrap @max-[559px]:[font-size:var(--compact)]"
               style={headlineSize(c.headline)}
             >

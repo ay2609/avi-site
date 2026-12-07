@@ -256,7 +256,7 @@ export default function CameraArticle({ open, landed }: { open: boolean; landed:
     };
   }, [visible, move]);
 
-  // --- The headline types in on a change of chapter (on landing it has already flown there) ---------------------------
+  // --- The headline types in on a change of chapter (on landing it comes in with the stage's words) --------------------
 
   const wasVisible = useRef(false);
   useLayoutEffect(() => {
@@ -412,7 +412,6 @@ export default function CameraArticle({ open, landed }: { open: boolean; landed:
           <div key={c.id} className="contents">
             <h3
               data-typed
-              data-stage-headline="camera"
               className="font-serif-ui shrink-0 uppercase leading-[0.86] tracking-[-0.02em] text-bone [font-size:clamp(2.25rem,7cqw,4.5rem)] [text-wrap:balance] @max-[559px]:whitespace-nowrap @max-[559px]:[font-size:var(--compact)]"
               style={headlineSize(c.headline)}
             >

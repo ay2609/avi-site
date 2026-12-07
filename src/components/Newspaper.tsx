@@ -118,7 +118,6 @@ function Article({
           <OpenCue className="group-hover:text-bone group-focus-visible:text-bone group-data-[hover]:text-bone" />
         </div>
         <h2
-          data-headline={slot.id}
           className="font-serif-ui mt-1.5 whitespace-nowrap uppercase leading-[0.86] tracking-[-0.02em] text-bone"
           style={{ fontSize: TITLE_SIZE }}
         >
@@ -171,10 +170,7 @@ export default function Newspaper({
       style={{ width: WELL }}
     >
       {/* 1 — Masthead */}
-      <header
-        data-push="up"
-        className="fit border-b border-dashed border-rule px-4 pb-[18px] pt-[44px]"
-      >
+      <header className="fit border-b border-dashed border-rule px-4 pb-[18px] pt-[44px]">
         {/* Above the name, whose glyphs overhang its box and would take the clicks. */}
         <div className={`${LABEL} relative z-10 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2`}>
           <ThemeSwitch />
@@ -192,7 +188,7 @@ export default function Newspaper({
       </header>
 
       {/* 2 — Lead left: the letter. Rail right: the globe as its figure. */}
-      <div data-push="down" className="grid grid-cols-1 md:grid-cols-[17fr_10fr]">
+      <div className="grid grid-cols-1 md:grid-cols-[17fr_10fr]">
         <section className={`${COLUMN} ${RULE_R} fit border-b border-dashed border-rule px-4 pb-10 pt-4`}>
           <h2
             className="font-serif-ui mt-2 leading-[0.9] tracking-[-0.02em] text-bone"
@@ -253,7 +249,7 @@ export default function Newspaper({
           anatomy — name, a line, its art at 4:3 — so a new
           project is one more tile. The owner's order (Nov 4): drone, watch;
           fractals, player; attractors, outbox. */}
-      <div data-push="down" className="grid grid-cols-1 md:grid-cols-2">
+      <div className="grid grid-cols-1 md:grid-cols-2">
         <Article
           title={TITLES.drone}
           dek={
@@ -317,7 +313,7 @@ export default function Newspaper({
 
       {/* 5 — The footer: a bar with the links, set right, and the mark closing the page, which is also the
           sound switch (Nov 6). */}
-      <footer data-push="down" className="flex items-center justify-end gap-7 border-b border-dashed border-rule px-4 py-3.5">
+      <footer className="flex items-center justify-end gap-7 border-b border-dashed border-rule px-4 py-3.5">
         {/* The edition ends here. */}
         <div className="mr-auto flex">
           <SoundToggle />
