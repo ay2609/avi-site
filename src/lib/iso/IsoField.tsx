@@ -332,7 +332,8 @@ export default function IsoField({
         const dt = Math.min(0.1, (now - last) / 1000);
         last = now;
         light = fader.step(dt).t;
-        if (!visible) return;
+        // Off screen, or hidden (the seam while an article is open over the page): nothing to draw.
+        if (!visible || (canvas.checkVisibility && !canvas.checkVisibility({ visibilityProperty: true }))) return;
         // A slow frame runs as several 60 Hz steps, so the trails stay continuous.
         const n = Math.min(4, Math.max(1, Math.round(dt * 60)));
         const t = T0 + (now - start) / 1000;

@@ -169,10 +169,16 @@ export default function AsciiPanel({
     let raf = 0;
     let lastFrame = 0;
     const start = performance.now();
+    // Off screen, or on a page layer another article has landed over: nobody sees it, so it skips the work too.
+    let onScreen = true;
+    const io = new IntersectionObserver(([e]) => (onScreen = e.isIntersecting));
+    io.observe(el);
+    const layer = el.closest<HTMLElement>("[data-layer]");
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       if (now - lastFrame < frameInterval) return;
+      if (!onScreen || layer?.dataset.covered === "true") return;
       // Hidden (e.g. the stage's backdrop while no article is open): skip the work.
       if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true, opacityProperty: true, checkVisibilityCSS: true })) return;
       lastFrame = now;
@@ -184,6 +190,7 @@ export default function AsciiPanel({
 
     return () => {
       cancelAnimationFrame(raf);
+      io.disconnect();
       resizeObserver.disconnect();
       offTheme();
     };

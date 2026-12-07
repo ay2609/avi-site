@@ -156,6 +156,13 @@ export class TeardownEngine {
   private readonly roller = new THREE.Group();
   private readonly ticker = new TickManager();
   private readonly resizeObserver: ResizeObserver;
+  /** Off screen, it doesn't draw. */
+  private readonly onScreenObserver: IntersectionObserver;
+  private onScreen = true;
+  /** It has drawn once: its shaders and buffers are set up, so it may sleep (a first draw on waking cost a scroll). */
+  private drawn = false;
+  /** Its layer on the page, which says when another article has landed over it. */
+  private layer: HTMLElement | null = null;
   private readonly controller = new AbortController();
   private readonly disposables: { dispose(): void }[] = [];
   /** Every face and edge material, recoloured as the theme fades. */
@@ -218,6 +225,9 @@ export class TeardownEngine {
     this.resize();
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(host);
+    this.layer = host.closest<HTMLElement>("[data-layer]");
+    this.onScreenObserver = new IntersectionObserver(([e]) => (this.onScreen = e.isIntersecting), { rootMargin: "64px" });
+    this.onScreenObserver.observe(host);
     // Belt and braces: resize observations only arrive with a rendering update.
     window.addEventListener("resize", this.resize);
 
@@ -523,6 +533,8 @@ export class TeardownEngine {
     this.camera.bottom = -LOOK.frustum;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    // Resizing wipes the canvas after this frame has drawn: draw again now, so no blank frame is shown.
+    if (this.model) this.frame({ timestamp: performance.now(), timeDiff: 0, frame: null });
   };
 
   // --- Frame -----------------------------------------------------------------
@@ -539,6 +551,8 @@ export class TeardownEngine {
   }
 
   private frame = (data: TickData): void => {
+    // Nobody can see it: off screen, or under another article that has landed. It picks up where it was.
+    if (this.drawn && (!this.onScreen || this.layer?.dataset.covered === "true")) return;
     const now = performance.now();
     const dt = Math.min(Math.max(data.timeDiff, 0), 100) / 1000;
 
@@ -617,6 +631,7 @@ export class TeardownEngine {
     this.camera.updateMatrixWorld();
 
     this.renderer.render(this.scene, this.camera);
+    this.drawn = true;
 
     if (this.onFrame) {
       const chapter = clamp(Math.round(p), 0, this.last);
@@ -660,6 +675,7 @@ export class TeardownEngine {
     this.controller.abort();
     this.ticker.stopLoop();
     this.resizeObserver.disconnect();
+    this.onScreenObserver.disconnect();
     window.removeEventListener("resize", this.resize);
     for (const d of this.disposables) d.dispose();
     this.renderer.dispose();

@@ -306,12 +306,16 @@ export default function GlobeCanvas({
     host.addEventListener("pointerleave", handlePointerLeave);
     window.addEventListener("keydown", handleKeyDown);
 
+    /** Draws a frame at once; set once the loop exists. */
+    let drawNow: (() => void) | null = null;
     const resize = () => {
       const w = host.clientWidth;
       const h = host.clientHeight;
       if (w === 0 || h === 0) return;
       camera.setSize(w, h);
       renderer.setSize(w, h);
+      // Resizing wipes the canvas after this frame has drawn: draw again now, so no blank frame is shown.
+      drawNow?.();
     };
 
     resize();
@@ -400,6 +404,7 @@ export default function GlobeCanvas({
     };
 
     tickManager.startLoop(render);
+    drawNow = () => render({ timestamp: performance.now(), timeDiff: 0, frame: null });
 
     return () => {
       offBendRequest();
