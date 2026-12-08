@@ -150,7 +150,10 @@ export default function LiveIcon() {
     if (!ctx) return;
     const icons = takeIcons();
     const show = () => icons.show(canvas.toDataURL("image/png"));
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Still with reduced motion, and on a touch screen, whose browser shows no tab strip to watch it turn in
+    // (redrawing it 12 times a second cost a phone's CPU for nothing; Dec 7).
+    const still =
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches || window.matchMedia("(hover: none)").matches;
     let timer: ReturnType<typeof setInterval> | undefined;
     let disposed = false;
     const offs: (() => void)[] = [];
