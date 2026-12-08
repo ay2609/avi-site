@@ -8,7 +8,7 @@ import EndMark from "@/components/EndMark";
 import SoundToggle from "@/components/SoundToggle";
 import ThemeSwitch from "@/components/ThemeSwitch";
 import { advance, HIT, LABEL } from "@/components/furniture";
-import type { ArticleId } from "@/lib/stage/articles";
+import { ARTICLES, type ArticleId } from "@/lib/stage/articles";
 import { useOpenOnClick } from "@/lib/stage/click";
 
 /**
@@ -96,12 +96,12 @@ function Article({
 }) {
   const click = useOpenOnClick(slot.onOpen);
   return (
-    <section
+    <a
+      href={ARTICLES[slot.id].route}
       data-article={slot.id}
       className="group fit relative flex cursor-pointer flex-col border-b border-dashed border-rule outline-none md:odd:border-r"
-      role="link"
-      tabIndex={0}
       aria-label={`Open ${title}`}
+      draggable={false}
       {...click}
     >
       {/* Hover ring over the whole tile — words and art. A solid bone
@@ -129,7 +129,7 @@ function Article({
       <div className="mt-auto border-t border-dashed border-rule">
         <div ref={slot.ref} data-slot={slot.id} className="aspect-[4/3] w-full" />
       </div>
-    </section>
+    </a>
   );
 }
 
@@ -213,26 +213,30 @@ export default function Newspaper({
         </section>
 
         {/* The globe's layer covers the square and takes the pointer (a click
-            opens it); the box itself only takes keyboard focus. */}
+            opens it); the box under it is a link to /globe, for the keyboard
+            and for a click before the page's script has started. */}
         <figure className={`${COLUMN} border-b border-dashed border-rule`}>
-          <div
-            ref={slotRefs.globe}
-            data-slot="globe"
-            role="link"
-            tabIndex={0}
+          <a
+            href={ARTICLES.globe.route}
             aria-label="Open the globe"
-            onKeyDown={openGlobe.onKeyDown}
-            className="aspect-square w-full outline-none focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-bone"
-          />
-          {/* The caption opens the globe too, as an article's headline does. */}
-          <figcaption
-            className="group flex-1 cursor-pointer border-t border-dashed border-rule px-4 pb-4 pt-3"
-            onPointerDownCapture={openGlobe.onPointerDownCapture}
-            onClick={openGlobe.onClick}
+            draggable={false}
+            {...openGlobe}
+            className="block outline-none focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-bone"
           >
-            <div className={`${LABEL} flex justify-end`}>
+            <div ref={slotRefs.globe} data-slot="globe" className="aspect-square w-full" />
+          </a>
+          {/* The caption opens the globe too, as an article's headline does. */}
+          <figcaption className="flex-1 border-t border-dashed border-rule">
+            <a
+              href={ARTICLES.globe.route}
+              tabIndex={-1}
+              aria-hidden
+              draggable={false}
+              {...openGlobe}
+              className={`${LABEL} group flex h-full cursor-pointer justify-end px-4 pb-4 pt-3`}
+            >
               <OpenCue className="group-hover:text-bone" />
-            </div>
+            </a>
           </figcaption>
         </figure>
       </div>

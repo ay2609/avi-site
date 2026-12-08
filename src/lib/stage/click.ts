@@ -17,6 +17,11 @@ export const CLICK_SLOP = 6;
  *  - the second click of a double-click, which would push the route twice and
  *    leave Esc needing two presses to get home.
  * Enter opens too, for keyboard focus. Pass `undefined` to disable.
+ *
+ * On a link (the tiles are real links to their pages, Dec 7, so a click before
+ * the page's script has started still opens the article), the link's own ways
+ * stay the browser's: ⌘, Ctrl, Shift or a middle click open it in a new tab or
+ * window. Any other click is the stage's, never a page load.
  */
 export function useOpenOnClick(onOpen: (() => void) | undefined) {
   const down = useRef<{ x: number; y: number } | null>(null);
@@ -27,7 +32,11 @@ export function useOpenOnClick(onOpen: (() => void) | undefined) {
     onClick: (e: MouseEvent) => {
       const from = down.current;
       down.current = null;
-      if (!onOpen || e.detail > 1) return;
+      if (!onOpen) return;
+      const link = e.currentTarget instanceof HTMLAnchorElement;
+      if (link && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)) return;
+      e.preventDefault();
+      if (e.detail > 1) return;
       if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_SLOP) return;
       onOpen();
     },
