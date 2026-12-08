@@ -225,6 +225,8 @@ export default function Stage() {
   /** Each article's backdrop layer, if it has one, and which article's art is hovered. */
   const backdrops = useRef(new Map<ArticleId, HTMLDivElement>());
   const hoveredRef = useRef<ArticleId | null>(null);
+  /** A still copy of a closing article's words, left on the stage to fade out with it (see keepWords). */
+  const wordsRef = useRef<HTMLElement | null>(null);
 
   // --- Queries -----------------------------------------------------------
 
@@ -361,6 +363,40 @@ export default function Stage() {
     };
   }, [placeAll, slotRefs]);
 
+  // --- Words on the way out ----------------------------------------------
+
+  const dropWords = useCallback(() => {
+    wordsRef.current?.remove();
+    wordsRef.current = null;
+  }, []);
+
+  /**
+   * As an article closes, a still copy of its words stays on the stage and fades out with it, while the art flies
+   * home: the article hides its own the moment it closes, and they used to vanish in one frame. Only the words show
+   * (the blocks a way in brings in); the pictures go home with the layer. Gone once the close is done.
+   */
+  const keepWords = useCallback(() => {
+    const id = openRef.current;
+    const chrome = chromeRef.current;
+    const layer = id ? layerRefs[id].current : null;
+    dropWords();
+    if (!layer || !chrome || prefersReducedMotion()) return;
+    const keep = blocksIn([layer]);
+    keep.forEach((el) => el.setAttribute("data-keep", ""));
+    const copy = layer.cloneNode(true) as HTMLElement;
+    keep.forEach((el) => el.removeAttribute("data-keep"));
+    copy.querySelectorAll("canvas, video, img, svg, picture, iframe").forEach((el) => el.remove());
+    copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+    copy.querySelectorAll<HTMLElement>("[data-keep]").forEach((el) => (el.style.visibility = "visible"));
+    // A copy would start its words' fade-in animations (`.story-in`) over again, from nothing: they stay as they are.
+    copy.querySelectorAll<HTMLElement>("*").forEach((el) => (el.style.animation = "none"));
+    copy.removeAttribute("data-layer");
+    copy.inert = true;
+    Object.assign(copy.style, { visibility: "hidden", pointerEvents: "none", zIndex: "1" });
+    chrome.appendChild(copy);
+    wordsRef.current = copy;
+  }, [layerRefs, dropWords]);
+
   // --- Timelines -----------------------------------------------------------
 
   /**
@@ -465,6 +501,7 @@ export default function Stage() {
         onComplete: () => {
           if (openRef.current) return;
           chrome.style.visibility = "hidden";
+          dropWords();
           clearTouched();
           placeAll();
           if (backdrop) {
@@ -484,7 +521,7 @@ export default function Stage() {
       tl.fromTo(main, { opacity: 0 }, { opacity: 1, duration: T.fade, ease: "power1.out" }, 0.06);
       return tl;
     },
-    [layerRefs, slotRefs, placeHome, placeAll, clearTouched, windowOnSlot]
+    [layerRefs, slotRefs, placeHome, placeAll, clearTouched, windowOnSlot, dropWords]
   );
 
   // --- Navigation ----------------------------------------------------------
@@ -506,10 +543,11 @@ export default function Stage() {
   );
 
   const close = useCallback(() => {
+    keepWords();
     if (openedFromHome.current) router.back();
     else router.push("/");
     openedFromHome.current = false;
-  }, [router]);
+  }, [router, keepWords]);
 
   useEffect(() => {
     if (!openId) return;
@@ -533,6 +571,8 @@ export default function Stage() {
       const html = document.documentElement;
       tlRef.current?.kill();
       clearTouched();
+      // The words left by a close only stay for that close.
+      if (openId || !prev) dropWords();
       // First paint, reduced motion, or a jump straight from one article to
       // another (browser history): no flight, just the right placements.
       const instant = !mounted.current || prefersReducedMotion() || (prev && openId && prev !== openId);
