@@ -11,7 +11,7 @@
  * isn't a plain click (see `SwipeLink`). It stays clear of motion.ts so the log's pages don't load GSAP.
  */
 
-/** The word on the front page's link into the log. The log's own header says "Log" too. */
+/** The word on the log's own header. */
 export const LOG_WORD = "Log";
 
 export type SwipeDirection = "forward" | "back";

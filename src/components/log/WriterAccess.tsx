@@ -6,6 +6,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { HIT, LABEL } from "@/components/furniture";
 import { RESERVED_SLUGS } from "@/lib/log/format";
 import { WRITER_KEY, isWriter } from "@/lib/log/writer";
+import { useTypedWord } from "@/lib/typed-word";
 
 /**
  * The ways into the editor from the log's own pages, for the one person who
@@ -46,44 +47,19 @@ export function WriterLink() {
 }
 
 const WORD = "edit";
-/** Each letter has this long after the last one. */
-const GAP_MS = 1500;
 const HOLD_MS = 700;
 /** A finger drifts a little while it holds; past this it's a scroll or a swipe, not a press. */
 const SLOP_PX = 10;
 
-/** Whether typing goes to a field: then the letters are text, not a way in. */
-function typing(target: EventTarget | null): boolean {
-  const el = target instanceof HTMLElement ? target : null;
-  return !!el && (el.isContentEditable || !!el.closest("input, textarea, select, [contenteditable]"));
-}
-
 export function EditKeys() {
   const pathname = usePathname();
+
+  // e, d, i, t in a row (lib/typed-word.ts).
+  useTypedWord(WORD, () => window.location.assign(editorFor(pathname).href));
 
   useEffect(() => {
     const { href } = editorFor(pathname);
     const go = () => window.location.assign(href);
-
-    // e, d, i, t in a row, a second and a half apart at most.
-    let at = 0;
-    let last = 0;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target)) {
-        at = 0;
-        return;
-      }
-      const now = e.timeStamp;
-      if (now - last > GAP_MS) at = 0;
-      last = now;
-      const key = e.key.toLowerCase();
-      if (key === WORD[at]) at++;
-      else at = key === WORD[0] ? 1 : 0;
-      if (at === WORD.length) {
-        at = 0;
-        go();
-      }
-    };
 
     // A long press on the header's "Log" label, with a finger. The press is the whole gesture: no menu, no
     // selection, and the click that lets go of it is swallowed so it doesn't also follow the link to /log.
@@ -118,7 +94,6 @@ export function EditKeys() {
       }
     };
 
-    window.addEventListener("keydown", onKey);
     window.addEventListener("pointerdown", onDown, { passive: true });
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerup", cancel, { passive: true });
@@ -128,7 +103,6 @@ export function EditKeys() {
     window.addEventListener("click", onClick, true);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", cancel);

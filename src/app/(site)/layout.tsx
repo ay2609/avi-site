@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import BlogKeys from "@/components/BlogKeys";
 import Stage from "@/components/Stage";
 import SwipeLanded from "@/components/SwipeLanded";
 
@@ -13,6 +14,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <SwipeLanded />
+      <BlogKeys />
       <Stage />
       {children}
     </>
