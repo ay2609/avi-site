@@ -5,6 +5,13 @@
 // worker/index.ts runs first on every request: aviyadava.com is the site (Oct 28), and the old
 // halcyn.dev names and www.aviyadava.com redirect there (301). All four are custom domains here;
 // halcyn.dev stays attached so it can answer with the redirect.
+//
+// The log (/log, edited at /log/write) keeps its drafts and pictures in the KV namespace LOG, and its
+// Worker API (worker/log/) commits posts to GITHUB_REPO. The namespace is "avi-site-log" (made with
+// `wrangler kv namespace create`; `wrangler dev` keeps its own local copy). Secrets are never in this file;
+// set them once with `wrangler secret put`: LOG_PASSPHRASE, LOG_SECRET (a long random string) and
+// GITHUB_TOKEN (fine-grained, this repo only: Contents read/write). Locally they come from .dev.vars, with
+// GITHUB_API pointing at a mock.
 {
   "name": "avi-site",
   "compatibility_date": "2026-09-29",
@@ -14,6 +21,12 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "run_worker_first": true
+  },
+  "kv_namespaces": [{ "binding": "LOG", "id": "521059f42ae24371b9a0fdae98b26820" }],
+  "vars": {
+    "GITHUB_REPO": "ay2609/avi-site",
+    "GITHUB_BRANCH": "main",
+    "GITHUB_API": "https://api.github.com"
   },
   "routes": [
     { "pattern": "aviyadava.com", "custom_domain": true },

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import Stage from "@/components/Stage";
+import SwipeLanded from "@/components/SwipeLanded";
 
 /**
  * Every front-page route shares this layout, and layouts persist across
@@ -11,6 +12,7 @@ import Stage from "@/components/Stage";
 export default function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <>
+      <SwipeLanded />
       <Stage />
       {children}
     </>

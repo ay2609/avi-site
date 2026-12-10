@@ -283,3 +283,49 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .cam-field-a, .cam-field-b, .cam-mark { animation: none !important; }
 }
+
+/*
+ * The side-swipe between the front page and the log (lib/stage/swipe.ts). Two whole pages, the old one and the
+ * new, slide across the screen together on the site's curve: forward (front page to log) carries the old page off
+ * to the left and brings the new one in from the right, back is the mirror. No fade, no scale. The classes are on
+ * <html> only while a swipe is under way, so nothing else on the site gets a view transition; the pictures of the
+ * two pages are opaque (the page's own ground, and the paper's tooth in light mode, are part of them), so no gap
+ * shows between them. The group's own default animation is turned off so only the two pictures move.
+ */
+html.swipe-forward::view-transition-group(root),
+html.swipe-back::view-transition-group(root) {
+  animation: none;
+}
+html.swipe-forward::view-transition-old(root),
+html.swipe-forward::view-transition-new(root),
+html.swipe-back::view-transition-old(root),
+html.swipe-back::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation-duration: 0.7s;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-fill-mode: both;
+}
+html.swipe-forward::view-transition-old(root) {
+  animation-name: swipe-to-left;
+}
+html.swipe-forward::view-transition-new(root) {
+  animation-name: swipe-from-right;
+}
+html.swipe-back::view-transition-old(root) {
+  animation-name: swipe-to-right;
+}
+html.swipe-back::view-transition-new(root) {
+  animation-name: swipe-from-left;
+}
+@keyframes swipe-to-left {
+  to { transform: translateX(-100%); }
+}
+@keyframes swipe-from-right {
+  from { transform: translateX(100%); }
+}
+@keyframes swipe-to-right {
+  to { transform: translateX(100%); }
+}
+@keyframes swipe-from-left {
+  from { transform: translateX(-100%); }
+}

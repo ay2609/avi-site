@@ -15,11 +15,17 @@ npm run dev
 
 Open http://localhost:3000/. Run `npm run lint` and `npx tsc --noEmit` before pushing; there's no test suite.
 
-The site is a Next.js app exported as plain static files (`output: "export"`, built to `out/`). The routes' pages are empty: the stage in the shared layout draws the articles in the browser and moves between them, so there's no server code. `public/` holds the globe's baked elevation texture and the watch's parts, and `scripts/` has the Python pipelines that produce those and the generated tables in `src/lib`.
+The site is a Next.js app exported as plain static files (`output: "export"`, built to `out/`). The routes' pages are empty: the stage in the shared layout draws the articles in the browser and moves between them. The only server code is the Worker (`worker/`): the redirects below and the log's editor API. `public/` holds the globe's baked elevation texture and the watch's parts, and `scripts/` has the Python pipelines that produce those and the generated tables in `src/lib`.
 
 ## Publishing
 
 Cloudflare deploys `main` automatically after a push: Workers Builds runs `npm clean-install`, `npm run build` and `npx wrangler deploy`, and `wrangler.jsonc` serves `out/` as static assets with `404.html` for missing pages. aviyadava.com, www.aviyadava.com, halcyn.dev and www.halcyn.dev are custom domains on the `avi-site` Worker; `worker/index.ts` runs first and sends everything but aviyadava.com there with a 301. Other branches don't build, so a push to `main` is a release. Mail to avi@halcyn.dev is forwarded by Cloudflare Email Routing.
+
+## The log
+
+A blog beside the front page, at `/log`: one column of posts, each a Markdown file in `content/log/<slug>.md` (front matter `title`, `date`, optional `dek`) with its pictures in `public/log/img/`, built into static pages along with `/log/archive` and an RSS feed at `/log/feed.xml`. Posts can be written by hand and pushed like any change.
+
+They can also be written in the editor at `/log/write`, which keeps drafts on the device as you type and, once signed in, in the Worker's KV namespace (`LOG`), pictures too. Publishing from it commits the post and its pictures to `main` through the GitHub API, so the usual build puts it live a couple of minutes later. The Worker needs three secrets for that (`wrangler secret put`): `LOG_PASSPHRASE` to sign in, `LOG_SECRET` to sign the session cookie, and `GITHUB_TOKEN`, a fine-grained token for this repository with Contents read and write (the build status is read without it: the repo is public). Without them the API answers 503 and the editor still works on the device. For local work, put the same names in `.dev.vars` and run `wrangler dev`.
 
 ## Adding a project
 
@@ -45,6 +51,7 @@ The code is formatted by hand (there's no Prettier config), so match what's arou
 - `src/lib/player/`: the Tiny Music Player's six chapters, and its last one working: a playlist from Spotify (`playlist.json`, written by `scripts/spotify-playlist.py` from a public playlist's link) with each album cover on the 64 × 64 OLED and the 30-second previews played through a small "tiny player into earbuds" filter. The board lies sideways there, and an island under it rewinds, plays or pauses, and skips (Space plays too).
 - `src/components/FractalArticle.tsx` and `src/lib/fractals/`: the fractals and chaotic attractors, two articles from one component and one WebGL shader porting my Python: the Mandelbrot cover and the Julia presets, then the Lorenz and other chaotic systems.
 - `src/lib/ascii/`: the animated ASCII fields on the page.
+- `src/app/(log)/`, `src/components/log/` and `src/lib/log/`: the log's pages, its editor (CodeMirror 6) and the post format and Markdown renderer they share; `worker/log/`: the editor's API.
 - `scripts/`: offline pipelines for the globe texture, the watch and player parts (`player-board.sh` exports the player's board from KiCad and adds the parts KiCad has no model for), the firmware's glyphs and the fractal palettes.
 
 The watch's and the player's boards come from my KiCad projects and its face from my ESP32 firmware. The fractal colours are matplotlib's and CMasher's colormaps, the ones my original code used. Fonts are Instrument Serif and IBM Plex Mono, both under the OFL, loaded with `next/font`.

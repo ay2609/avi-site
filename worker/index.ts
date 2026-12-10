@@ -3,15 +3,15 @@
  * assets bound as ASSETS and run first through here). aviyadava.com is the
  * site's address (Oct 28); the old address and the www names send every
  * request there for good, path and query kept. Everything else — the
- * canonical host, workers.dev, a local `wrangler dev` — is served as-is.
+ * canonical host, workers.dev, a local `wrangler dev` — is served as-is, except
+ * /api/log/*, the log's editor API (worker/log/), which answers here instead.
  */
+
+import { handleLog } from "./log";
+import type { Env } from "./log/http";
 
 const CANONICAL = "aviyadava.com";
 const MOVED = new Set(["halcyn.dev", "www.halcyn.dev", "www.aviyadava.com"]);
-
-interface Env {
-  ASSETS: { fetch(request: Request): Promise<Response> };
-}
 
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -22,6 +22,7 @@ const worker = {
       url.port = "";
       return Response.redirect(url.toString(), 301);
     }
+    if (url.pathname === "/api/log" || url.pathname.startsWith("/api/log/")) return handleLog(request, env);
     return env.ASSETS.fetch(request);
   },
 };

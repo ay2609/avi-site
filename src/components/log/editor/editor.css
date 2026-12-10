@@ -1,0 +1,139 @@
+/* The editor's own few rules (Editor.tsx). Type and colour come from the page's tokens; most of the look is in codemirror.ts. */
+
+/* The page doesn't scroll: the writing area does, inside a frame sized to what the screen really shows (a phone's keyboard shrinks it). */
+html.ed-lock,
+html.ed-lock body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.ed {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--vvt, 0px);
+  height: var(--vvh, 100dvh);
+  overflow: hidden;
+  color: var(--bone);
+}
+.ed-stage {
+  position: absolute;
+  inset: 0;
+}
+/* A menu or panel over the text takes the page's own ground; the text underneath just isn't drawn. */
+.ed[data-over="true"] .ed-stage {
+  visibility: hidden;
+}
+
+/* Everything that isn't the words fades while you type and comes back with the mouse, a touch or a pause. */
+.ed-chrome {
+  transition: opacity 0.5s ease;
+}
+.ed[data-quiet="true"] .ed-chrome {
+  opacity: 0;
+  pointer-events: none;
+}
+.ed[data-quiet="true"] .cm-scroller {
+  cursor: none;
+}
+
+.ed-top {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  z-index: 3;
+}
+.ed-status {
+  position: absolute;
+  left: 24px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  max-width: calc(100% - 48px);
+  line-height: 1.7;
+}
+@media (max-width: 640px) {
+  .ed-top {
+    top: 14px;
+    right: 16px;
+  }
+  .ed-sheet {
+    bottom: 64px;
+  }
+  .ed-status {
+    left: 16px;
+    max-width: calc(100% - 32px);
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* "Esc" is for keyboards. */
+@media (hover: none) {
+  .ed-key {
+    display: none;
+  }
+}
+
+/* The preview and the menus are pages of their own, scrolling inside the frame. */
+.ed-sheet {
+  position: absolute;
+  inset: 40px 0 44px;
+  z-index: 2;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.ed-sheet::-webkit-scrollbar {
+  display: none;
+}
+.ed-column {
+  max-width: calc(36rem + 32px);
+  margin: 0 auto;
+  padding: calc(20vh - 40px) 16px 30vh;
+}
+.ed-menu .ed-column {
+  padding-top: clamp(28px, 7vh, 64px);
+  padding-bottom: 16vh;
+}
+.ed-sheet:focus {
+  outline: none;
+}
+
+/* A text field, quietly: a dashed line to write on that goes solid when it has you. */
+.ed-field {
+  display: block;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px dashed var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--bone);
+  font-family: var(--font-text), Georgia, "Times New Roman", serif;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.ed-field:focus {
+  border-bottom-color: var(--bone);
+}
+.ed-field::placeholder {
+  color: var(--dim);
+  opacity: 0.7;
+}
+.ed-field-mono {
+  font-family: var(--font-mono), ui-monospace, "SFMono-Regular", monospace;
+  font-weight: 300;
+  font-size: 1rem;
+}
+input[type="date"].ed-field {
+  appearance: none;
+  min-height: 2.5rem;
+}
+/* The browser's calendar glyph is drawn at full white; set it back to the labels' weight. */
+input[type="date"].ed-field::-webkit-calendar-picker-indicator {
+  opacity: 0.45;
+  cursor: pointer;
+}
+input[type="date"].ed-field::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
