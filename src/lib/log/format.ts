@@ -101,6 +101,14 @@ export function draftMediaRefs(body: string): string[] {
   return [...out];
 }
 
+/** The committed pictures a post file points at (/log/img/<id>.<ext>): their names, e.g. "k3j9x2.jpg". */
+export function publishedMediaRefs(text: string): string[] {
+  const out = new Set<string>();
+  const re = new RegExp(`${escapeRe(PUBLISHED_MEDIA)}([A-Za-z0-9_-]+\\.(?:jpg|jpeg|png|webp|gif))`, "g");
+  for (const m of text.matchAll(re)) out.add(m[1]);
+  return [...out];
+}
+
 /** Points a body's draft pictures at where publishing commits them (public/log/img/). */
 export function publishMediaRefs(body: string): string {
   return body.split(DRAFT_MEDIA).join(PUBLISHED_MEDIA);

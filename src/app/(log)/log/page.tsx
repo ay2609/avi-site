@@ -1,42 +1,18 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
-import { LABEL, HIT } from "@/components/furniture";
-import LogHeader from "@/components/log/LogHeader";
-import Post from "@/components/log/Post";
-import { allPosts } from "@/lib/log/posts";
-import { renderMarkdown } from "@/lib/log/markdown";
+import LogShell from "@/components/log/LogShell";
 
-const DESCRIPTION = "Notes, half-finished thinking and pictures, in one column.";
-
+/**
+ * The log's front: a shell. The Worker fills the slot with the newest visible posts (worker/site/), and the
+ * title, description and address in the head are the page's own, set the same way.
+ */
 export const metadata: Metadata = {
-  title: "Log — Avi Yadava",
-  description: DESCRIPTION,
+  title: "__LOG_TITLE__",
+  description: "__LOG_DESC__",
   alternates: { types: { "application/rss+xml": "/log/feed.xml" } },
-  openGraph: { siteName: "Avi Yadava", type: "website", url: "/log", title: "Log — Avi Yadava", description: DESCRIPTION },
+  openGraph: { siteName: "Avi Yadava", type: "website", url: "https://aviyadava.com/__LOG_PATH__", title: "__LOG_TITLE__", description: "__LOG_DESC__" },
 };
 
-/** How many posts the index sets in full; the rest are in the archive. */
-const SHOWN = 5;
-
-/** The log's front: the newest posts, whole, one under another. */
 export default function LogPage() {
-  const posts = allPosts();
-  return (
-    <main className="log-page">
-      <LogHeader />
-      <h1 className="sr-only">Log</h1>
-      {posts.slice(0, SHOWN).map((p) => (
-        <Post key={p.slug} slug={p.slug} meta={p.meta} html={renderMarkdown(p.body, { endMark: true })} link />
-      ))}
-      {posts.length === 0 && <p className={LABEL}>Nothing here yet.</p>}
-      {posts.length > SHOWN && (
-        <footer className="log-foot">
-          <Link href="/log/archive" className={`${LABEL} ${HIT} transition-colors hover:text-bone`}>
-            Archive →
-          </Link>
-        </footer>
-      )}
-    </main>
-  );
+  return <LogShell />;
 }

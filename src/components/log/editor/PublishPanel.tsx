@@ -8,13 +8,11 @@ import { RESERVED_SLUGS, isValidSlug, slugify, today } from "@/lib/log/format";
 import { TYPE } from "./Menu";
 import type { Published } from "./store";
 
-/** Where a publish has got to, from the click to the page being live. */
+/** Where a publish has got to: not started, on its way, live (the answer comes with the page up), or refused. */
 export type Pub =
   | { phase: "idle" }
   | { phase: "publishing" }
-  | { phase: "committed"; slug: string }
   | { phase: "live"; slug: string }
-  | { phase: "failed"; slug: string }
   | { phase: "error"; message: string };
 
 interface PanelProps {
@@ -32,8 +30,9 @@ const BUTTON = `${TYPE} cursor-pointer text-bone transition-colors enabled:hover
  * Publishing: the address, the day and a line under the title, then one button.
  * The address is the title's, in lowercase; once a post is out it stays put
  * unless the writer unlocks it on purpose (moving a post breaks its old link).
- * After the click the panel is where you watch it go: saving, committed,
- * building, live.
+ * After the click the panel says it's live, with the link: publishing is
+ * done by the time the server answers. A hidden post is published like any other, and that puts it
+ * back on the log with the new words.
  */
 export default function PublishPanel({ title, published, dek: startDek, pub, onSubmit, onClose }: PanelProps) {
   const [slug, setSlug] = useState(published?.slug ?? slugify(title));
@@ -46,7 +45,7 @@ export default function PublishPanel({ title, published, dek: startDek, pub, onS
     sheet.current?.focus({ preventScroll: true });
   }, []);
 
-  const busy = pub.phase === "publishing" || pub.phase === "committed";
+  const busy = pub.phase === "publishing";
   const done = pub.phase === "live";
   const problem = !title
     ? "Give it a title first: the first line, after a #."
@@ -69,6 +68,7 @@ export default function PublishPanel({ title, published, dek: startDek, pub, onS
       >
         <h2 className="font-serif-ui text-[1.9rem] leading-none tracking-[-0.01em]">{published ? "Update" : "Publish"}</h2>
         <p className="font-text-ui mt-3 text-[1.0625rem] leading-[1.5] text-dim">{title || "Untitled"}</p>
+        {published?.hidden && <p className={`${LABEL} mt-3`}>This post is hidden; publishing shows it again.</p>}
 
         <div className="mt-10 space-y-8">
           <label className="block">
@@ -129,7 +129,7 @@ export default function PublishPanel({ title, published, dek: startDek, pub, onS
             </button>
           )}
           <button type="button" onClick={onClose} className={`${BUTTON} text-dim enabled:hover:text-bone`}>
-            {done || pub.phase === "committed" ? "Close" : "Cancel"}
+            {done ? "Close" : "Cancel"}
           </button>
         </div>
 
@@ -145,8 +145,6 @@ function Progress({ pub }: { pub: Pub }) {
   switch (pub.phase) {
     case "publishing":
       return <>Publishing…</>;
-    case "committed":
-      return <>Committed — building…</>;
     case "live":
       return (
         <>
@@ -156,8 +154,6 @@ function Progress({ pub }: { pub: Pub }) {
           </a>
         </>
       );
-    case "failed":
-      return <>The build failed. The post is committed; check the deploy.</>;
     case "error":
       return <>{pub.message}</>;
     default:

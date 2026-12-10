@@ -1,46 +1,81 @@
 /**
  * The log's API, everything under /api/log/ (the Worker hands these requests
  * here before it falls through to the static assets). One router: check the
- * bindings, the Origin, the session, then dispatch. Errors thrown below become
- * JSON — `HttpError`s as themselves, GitHub failures as 502 `{error, detail}`,
- * anything else as a bare 500 (its message goes to the Worker's log, nothing
- * from the request or the secrets does).
+ * bindings, the Origin, the credentials, then dispatch. The editor's routes
+ * take the session cookie; the /backup routes take only the backup bearer
+ * token, and the token is good for nothing else. Errors thrown below become
+ * JSON — `HttpError`s as themselves, anything else as a bare 500 (its message
+ * goes to the Worker's log; nothing from the request, the documents or the
+ * secrets does). Every response carries `nosniff`.
  */
 
-import { checkOrigin, hasSession, signIn, signOut } from "./auth";
-import * as deploy from "./deploy";
+import {
+  checkBackupToken,
+  checkOrigin,
+  findSession,
+  signIn,
+  signOut,
+  signOutEverywhere,
+  status,
+} from "./auth";
+import * as backup from "./backup";
 import * as drafts from "./drafts";
-import { GitHubError } from "./github";
 import { HttpError, fail, json, type Ctx, type Env } from "./http";
-import * as importing from "./import";
 import * as media from "./media";
 import * as publishing from "./publish";
+import * as visibility from "./visibility";
 
-type Handler = (ctx: Ctx, arg: string) => Promise<Response> | Response;
+type Handler = (ctx: Ctx, args: string[]) => Promise<Response> | Response;
 
-/** [method, path pattern, handler]; a pattern's one capture group is the handler's argument. */
+/** [method, path pattern, handler]; a pattern's capture groups are the handler's arguments. */
 const ROUTES: [string, RegExp, Handler][] = [
   ["POST", /^\/session$/, signIn],
-  ["GET", /^\/session$/, () => json({ ok: true })],
+  ["GET", /^\/session$/, status],
   ["DELETE", /^\/session$/, signOut],
+  ["DELETE", /^\/sessions$/, signOutEverywhere],
   ["GET", /^\/drafts$/, drafts.list],
   ["GET", /^\/drafts\/([^/]+)$/, drafts.get],
   ["PUT", /^\/drafts\/([^/]+)$/, drafts.put],
   ["DELETE", /^\/drafts\/([^/]+)$/, drafts.remove],
+  ["GET", /^\/drafts\/([^/]+)\/versions$/, drafts.versions],
+  ["GET", /^\/drafts\/([^/]+)\/versions\/([^/]+)$/, drafts.version],
+  ["POST", /^\/drafts\/([^/]+)\/versions$/, drafts.aside],
+  ["POST", /^\/drafts\/([^/]+)\/restore\/([^/]+)$/, drafts.restore],
   ["POST", /^\/media$/, media.upload],
   ["GET", /^\/media\/([^/]+)$/, media.serve],
-  ["POST", /^\/import\/([^/]+)$/, importing.importPost],
   ["POST", /^\/publish\/([^/]+)$/, publishing.publish],
-  ["POST", /^\/unpublish\/([^/]+)$/, publishing.unpublish],
-  ["GET", /^\/deploy\/([^/]+)$/, deploy.status],
+  ["POST", /^\/visibility\/([^/]+)$/, visibility.setVisibility],
+  ["GET", /^\/export$/, backup.dump],
+  ["GET", /^\/backup$/, backup.dump],
+  ["GET", /^\/backup\/media\/([^/]+)$/, backup.backupMedia],
 ];
 
+/**
+ * Every answer leaves with the same guard headers, JSON or picture, success or error: nothing here is meant to be
+ * sniffed, framed, rendered as a page or followed by a referrer.
+ */
+const GUARD: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  "cross-origin-resource-policy": "same-origin",
+};
+
 export async function handleLog(request: Request, env: Env): Promise<Response> {
+  const res = await answer(request, env);
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(GUARD)) headers.set(k, v);
+  if (new URL(request.url).protocol === "https:") headers.set("strict-transport-security", "max-age=31536000");
+  return new Response(res.body, { status: res.status, headers });
+}
+
+async function answer(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api\/log/, "") || "/";
   try {
-    if (!env.LOG || !env.LOG_SECRET || !env.LOG_PASSPHRASE) throw fail(503, "not-configured");
-    const ctx: Ctx = { env, kv: env.LOG, request, url };
+    if (!env.DB || !env.LOG || !env.LOG_SECRET || !env.LOG_PASSPHRASE) throw fail(503, "not-configured");
+    const ctx: Ctx = { env, db: env.DB, kv: env.LOG, request, url, session: "" };
 
     const matches = ROUTES.filter(([, re]) => re.test(path));
     if (!matches.length) throw fail(404, "not-found");
@@ -48,19 +83,23 @@ export async function handleLog(request: Request, env: Env): Promise<Response> {
     if (!route) throw fail(405, "method-not-allowed");
 
     checkOrigin(request, url);
-    const signingIn = request.method === "POST" && path === "/session";
-    if (!signingIn && !(await hasSession(request, env.LOG_SECRET))) throw fail(401, "signed-out");
+    if (path === "/backup" || path.startsWith("/backup/")) {
+      await checkBackupToken(request, env, ctx.db);
+    } else if (!(request.method === "POST" && path === "/session")) {
+      const session = await findSession(request, ctx.db, env.LOG_SECRET);
+      if (!session) throw fail(401, "signed-out");
+      ctx.session = session;
+    }
 
-    const arg = route[1].exec(path)![1] ?? "";
-    return await route[2](ctx, arg ? safeDecode(arg) : arg);
+    const args = (route[1].exec(path)!.slice(1) as string[]).map(safeDecode);
+    return await route[2](ctx, args);
   } catch (e) {
     if (e instanceof HttpError) {
       const retry: Record<string, string> = e.status === 429 ? { "retry-after": String(e.body.retryAfter ?? 900) } : {};
-      return json(e.body, e.status, retry);
+      return json(e.body, e.status, { "x-content-type-options": "nosniff", ...retry });
     }
-    if (e instanceof GitHubError) return json({ error: "github", detail: e.message }, 502);
-    console.error("log api:", e instanceof Error ? e.message : "unknown error");
-    return json({ error: "server" }, 500);
+    console.error("log api:", e instanceof Error ? e.message.slice(0, 200) : "unknown error");
+    return json({ error: "server" }, 500, { "x-content-type-options": "nosniff" });
   }
 }
 

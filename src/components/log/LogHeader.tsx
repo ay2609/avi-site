@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import { HIT, LABEL } from "@/components/furniture";
 import SwipeLink from "@/components/SwipeLink";
 import ThemeSwitch from "@/components/ThemeSwitch";
@@ -12,9 +10,10 @@ const LINK = `${HIT} transition-colors`;
 
 /**
  * The log's masthead, three quiet lines (after seenaburns.com): the name,
- * which goes home with the front page sliding back in (the masthead's "Log"
- * on the front page slides the other way); "Log", which goes to the newest
- * posts; and a row of Archive, RSS and the light/dark switch. No Instrument
+ * which goes home with the front page sliding back in (typing "blog" on the
+ * front page slides the other way, see BlogKeys); "Log", which goes to the newest
+ * posts; and a row of Archive, RSS and the light/dark switch. The log's own links are plain
+ * anchors: the pages are made by the Worker from the log's database (worker/site/), so each is a full load. No Instrument
  * Serif here — the posts' own titles are the only large type on the page.
  * `here` lights the row's link for the page you're on.
  */
@@ -28,19 +27,19 @@ export default function LogHeader({ here }: { here?: "archive" }) {
         </SwipeLink>
       </p>
       <p className={`${LABEL} mt-[6px]`}>
-        <Link href="/log" data-log-home className={`${LINK} text-bone after:-top-[3px] hover:text-dim`}>
+        <a href="/log" data-log-home className={`${LINK} text-bone after:-top-[3px] hover:text-dim`}>
           {LOG_WORD}
-        </Link>
+        </a>
       </p>
       <nav aria-label="Log" className={`${LABEL} mt-[22px] flex items-baseline justify-between gap-4`}>
         <span className="flex items-baseline gap-4">
-          <Link
+          <a
             href="/log/archive"
             aria-current={here === "archive" ? "page" : undefined}
             className={`${LINK} ${here === "archive" ? "text-bone" : "hover:text-bone"}`}
           >
             Archive
-          </Link>
+          </a>
           <a href="/log/feed.xml" className={`${LINK} hover:text-bone`}>
             RSS
           </a>

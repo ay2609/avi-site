@@ -1,14 +1,11 @@
-import Link from "next/link";
-
-import { LABEL } from "@/components/furniture";
-import { formatDate, type PostMeta } from "@/lib/log/format";
+import type { PostMeta } from "@/lib/log/format";
+import { articleHtml } from "@/lib/log/render";
 
 /**
- * One post as the log sets it: date label, title, dek, then the body. The
- * index stacks several (each date and title a link to its own page, `link`);
- * a permalink shows one, with its title as the page's heading. The editor's
- * preview renders this same component, so it takes the body already as HTML
- * (renderMarkdown) and touches no files. `.log-prose` styles the body.
+ * One post as the log sets it, for the editor's preview. The markup is built by `articleHtml`
+ * (src/lib/log/render.ts), the same string the Worker sets into the public pages, so the preview and the
+ * published post can't drift apart. It takes the body already as HTML (renderMarkdown) and touches no files.
+ * The wrapper has no box of its own (`display: contents`).
  */
 export default function Post({
   slug,
@@ -21,33 +18,5 @@ export default function Post({
   html: string;
   link?: boolean;
 }) {
-  const href = `/log/${slug}`;
-  const Title = link ? "h2" : "h1";
-  const date = <time dateTime={meta.date}>{formatDate(meta.date)}</time>;
-  return (
-    <article className="log-post">
-      <header>
-        <p className={LABEL}>
-          {link ? (
-            <Link href={href} className="transition-colors hover:text-bone">
-              {date}
-            </Link>
-          ) : (
-            date
-          )}
-        </p>
-        <Title className="log-title font-serif-ui">
-          {link ? (
-            <Link href={href} className="transition-colors hover:text-dim">
-              {meta.title}
-            </Link>
-          ) : (
-            meta.title
-          )}
-        </Title>
-        {meta.dek && <p className="log-dek font-text-ui">{meta.dek}</p>}
-      </header>
-      <div className="log-prose" dangerouslySetInnerHTML={{ __html: html }} />
-    </article>
-  );
+  return <div style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: articleHtml(slug, meta, html, link) }} />;
 }

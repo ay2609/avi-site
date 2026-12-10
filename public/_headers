@@ -2,9 +2,10 @@
 #
 # The icons and link previews are written by `next build` without an
 # extension (src/app/icon.tsx, apple-icon.tsx, opengraph-image.tsx and each
-# article's), so say what they are — unfurlers can refuse an image served as
-# octet-stream. The article paths' suffixes come from their routes, so they
-# only change if a route moves; check out/ after renaming one.
+# project's), so say what they are — unfurlers can refuse an image served as
+# octet-stream. The project paths' suffixes come from their routes, so they
+# only change if a route moves; check out/ after renaming one. The log's one
+# card is the same for every page of it, and its name is matched whole.
 
 /icon
   Content-Type: image/png
@@ -35,9 +36,5 @@
   Cache-Control: public, max-age=3600
 
 /log/opengraph-image-*
-  Content-Type: image/png
-  Cache-Control: public, max-age=3600
-
-/log/:slug/opengraph-image-*
   Content-Type: image/png
   Cache-Control: public, max-age=3600

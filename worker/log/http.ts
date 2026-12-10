@@ -1,14 +1,10 @@
 /**
  * Shared pieces of the log's Worker API: the environment it runs with, the
- * little KV surface it uses (the real type lives in @cloudflare/workers-types,
- * which this repo doesn't carry), and JSON / error helpers. Every response is
- * `no-store` — nothing here is for a cache except a picture's own GET.
+ * little D1 and KV surfaces it uses (the real types live in
+ * @cloudflare/workers-types, which this repo doesn't carry), and JSON / error
+ * helpers. Every response is `no-store` — nothing here is for a cache except a
+ * picture's own GET.
  */
-
-export interface KVListKey<M> {
-  name: string;
-  metadata?: M | null;
-}
 
 /** Just the parts of a Workers KV namespace that the log calls. */
 export interface KV {
@@ -23,33 +19,50 @@ export interface KV {
     options?: { expirationTtl?: number; metadata?: unknown },
   ): Promise<void>;
   delete(key: string): Promise<void>;
-  list<M>(options?: {
-    prefix?: string;
-    cursor?: string;
-    limit?: number;
-  }): Promise<{ keys: KVListKey<M>[]; list_complete: boolean; cursor?: string }>;
+}
+
+/** Just the parts of a D1 prepared statement that the log calls. Always built with `prepare(sql).bind(...)`. */
+export interface D1Statement {
+  bind(...values: unknown[]): D1Statement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  run(): Promise<D1Result>;
+}
+
+export interface D1Result<T = unknown> {
+  results: T[];
+  success: boolean;
+  meta: { changes?: number; last_row_id?: number };
+}
+
+/** The database: one statement at a time, or several in one transaction (a failure undoes them all). */
+export interface D1 {
+  prepare(sql: string): D1Statement;
+  batch<T = unknown>(statements: D1Statement[]): Promise<D1Result<T>[]>;
 }
 
 export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
-  /** Drafts, pictures and the login throttle. Optional so a deploy without it answers 503, not a crash. */
+  /** Drafts, posts, versions, sessions and throttles. Optional so a deploy without it answers 503, not a crash. */
+  DB?: D1;
+  /** The pictures, as `media:<id>`. */
   LOG?: KV;
   LOG_PASSPHRASE?: string;
   /** HMAC key for the session cookie. */
   LOG_SECRET?: string;
-  GITHUB_TOKEN?: string;
-  GITHUB_REPO?: string;
-  GITHUB_BRANCH?: string;
-  /** `https://api.github.com`, or a local mock. */
-  GITHUB_API?: string;
+  /** Hex SHA-256 of the bearer token that may read /api/log/backup; without it the backup routes answer 503. */
+  LOG_BACKUP_TOKEN_SHA256?: string;
 }
 
 /** What a handler needs once the router has checked the bindings are there. */
 export interface Ctx {
   env: Env;
+  db: D1;
   kv: KV;
   request: Request;
   url: URL;
+  /** The signed-in session's id; empty on the routes that don't need one (sign-in, backup). */
+  session: string;
 }
 
 /** A failure that already knows its status and its JSON body. */
@@ -76,6 +89,9 @@ export function empty(status = 204, headers: HeadersInit = {}): Response {
 export function fail(status: number, error: string, extra: Record<string, unknown> = {}): HttpError {
   return new HttpError(status, { error, ...extra });
 }
+
+/** The cap on one document (a draft, a version, an aside). */
+export const MAX_DOC_BYTES = 1024 * 1024;
 
 /** Ids for drafts and pictures: 12+ url-safe characters. */
 export const ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
@@ -128,17 +144,4 @@ export async function readJson(request: Request, max: number): Promise<Record<st
     if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
   } catch {}
   throw fail(400, "bad-json");
-}
-
-export function toBase64(bytes: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-export function fromBase64(text: string): Uint8Array {
-  const raw = atob(text.replace(/\s+/g, ""));
-  const out = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-  return out;
 }

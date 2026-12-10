@@ -1,6 +1,6 @@
 import { Marked, type Tokens } from "marked";
 
-import { END_MARK_PATH, END_MARK_VIEW } from "@/lib/icon/end-mark";
+import { END_MARK_PATH, END_MARK_VIEW } from "../icon/end-mark";
 
 /**
  * Markdown → HTML for the log: the same function renders a post at build time
@@ -85,9 +85,14 @@ export function excerpt(md: string, max = 200): string {
   return plain.length > max ? `${plain.slice(0, max - 1).replace(/\s+\S*$/, "")}…` : plain;
 }
 
-/** http(s), mailto, or a path on this site (no scheme at all). Anything else — javascript:, data:, vbscript: — isn't a link. */
+/**
+ * http(s), mailto, or a path on this site (no scheme at all). Anything else — javascript:, data:, vbscript: — isn't a
+ * link. The address is judged as a browser would read it: character references decoded first (`java&#x09;script:`,
+ * `&#106;avascript:`, `&colon;`), then control characters and spaces dropped. And it's written out with `&` escaped
+ * (escapeAttr), so what's in the attribute is exactly what was judged.
+ */
 function safeUrl(href: string): boolean {
-  const h = href.trim().replace(/[\u0000-\u001f\s]/g, "");
+  const h = decodeRefs(href).trim().replace(/[\u0000-\u001f\s]/g, "");
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(h);
   return !scheme || ["http", "https", "mailto"].includes(scheme[1].toLowerCase());
 }
@@ -97,5 +102,23 @@ function escapeHtml(s: string): string {
 }
 
 function escapeAttr(s: string): string {
-  return s.replace(/"/g, "&quot;");
+  return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
+const NAMED: Record<string, string> = { colon: ":", tab: "\t", newline: "\n", sol: "/", amp: "&", nbsp: " " };
+
+/** Numeric character references and the few named ones that can spell a scheme, decoded (repeatedly, for `&amp;#106;`). */
+function decodeRefs(s: string): string {
+  for (let i = 0; i < 4; i++) {
+    const next = s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));?/gi, (m, dec, hex, name) => {
+      if (dec || hex) {
+        const n = dec ? parseInt(dec, 10) : parseInt(hex, 16);
+        return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : "";
+      }
+      return NAMED[name.toLowerCase()] ?? m;
+    });
+    if (next === s) break;
+    s = next;
+  }
+  return s;
 }

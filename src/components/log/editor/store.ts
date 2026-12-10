@@ -15,8 +15,9 @@ export interface Published {
   date: string;
   /** The line under the title as it was published; it wins over the device's own `dek`. */
   dek?: string;
-  commit?: string | null;
   at?: number;
+  /** Taken off the blog, but the post is still the draft's: tick it again and it comes back. */
+  hidden?: boolean;
 }
 
 export interface Draft {
@@ -34,6 +35,8 @@ export interface Draft {
   pubDoc?: string;
   /** The line under the title, asked for when publishing. */
   dek?: string;
+  /** A fingerprint of the text last sent up, so a save whose answer never came back isn't mistaken for another device's. */
+  sent?: string;
   /** Where the caret was, so a reload comes back to the same place. */
   caret?: number;
 }
@@ -43,7 +46,7 @@ export interface Listing {
   id: string;
   title: string;
   updated: number;
-  published: { slug: string; date: string } | null;
+  published: { slug: string; date: string; dek?: string; hidden?: boolean } | null;
   /** Published, and changed since: what's live is older than this draft. */
   edited?: boolean;
 }
@@ -88,6 +91,13 @@ function parse<T>(text: string | null): T | null {
   }
 }
 
+/** A short fingerprint of a text (FNV-1a and its length), enough to recognise our own earlier save. */
+export function fingerprint(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return `${(h >>> 0).toString(36)}.${text.length}`;
+}
+
 /** A fresh id: 12 url-safe characters, the shape the API wants (8–40 of A-Za-z0-9_-). */
 export function newId(): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -127,7 +137,7 @@ export function listingOf(d: Draft): Listing {
     id: d.id,
     title: docToParts(d.doc).title,
     updated: d.updated,
-    published: p ? { slug: p.slug, date: p.date } : null,
+    published: p ? { slug: p.slug, date: p.date, ...(p.dek ? { dek: p.dek } : {}), ...(p.hidden ? { hidden: true } : {}) } : null,
     edited: isEdited(d),
   };
 }
@@ -156,12 +166,19 @@ export function listLocal(): Listing[] {
   return list.filter((l) => l && typeof l.id === "string").sort((a, b) => b.updated - a.updated);
 }
 
-/** Local and server lists as one: by id, whichever was edited later. */
+/**
+ * Local and server lists as one: by id, whichever was edited later. What the server says about a post (on the log,
+ * hidden) wins, since hiding or showing it changes nothing in the text and so leaves `updated` alone.
+ */
 export function mergeListings(local: Listing[], remote: Listing[]): Listing[] {
   const byId = new Map<string, Listing>();
   for (const l of [...local, ...remote]) {
     const have = byId.get(l.id);
     if (!have || l.updated > have.updated) byId.set(l.id, l);
+  }
+  for (const r of remote) {
+    const l = byId.get(r.id);
+    if (l && l !== r) byId.set(r.id, { ...l, published: r.published });
   }
   return [...byId.values()].sort((a, b) => b.updated - a.updated);
 }

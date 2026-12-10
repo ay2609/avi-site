@@ -7,14 +7,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { HIT, LABEL } from "@/components/furniture";
 import Post from "@/components/log/Post";
-import { docToParts, formatDate, isValidSlug, today, wordCount } from "@/lib/log/format";
+import { docToParts, formatDate, isValidSlug, serializePost, today, wordCount } from "@/lib/log/format";
 import { renderMarkdown } from "@/lib/log/markdown";
 
 import { api } from "./api";
 import { centerCaret, createState, placePicture, resolvePicture, setModes } from "./codemirror";
 import { preparePicture } from "./images";
-import Menu from "./Menu";
-import { loadPosts } from "./posts";
+import Menu, { type Flight } from "./Menu";
 import PublishPanel, { type Pub } from "./PublishPanel";
 import {
   type Draft,
@@ -34,6 +33,7 @@ import {
   setCurrent,
 } from "./store";
 import { type Snapshot, Sync } from "./sync";
+import { type ZipFile, zip } from "./zip";
 
 /**
  * The editor at /log/write: a page with nothing on it but your words. The
@@ -44,7 +44,8 @@ import { type Snapshot, Sync } from "./sync";
  *
  * Every change is written to this device within a third of a second
  * (store.ts), so a reload, a crash or no network loses nothing; when signed in
- * it also goes to the server a moment after you stop (sync.ts).
+ * it also goes to the server under a second after you stop (sync.ts), and
+ * publishing, hiding and showing take effect on the log as the server answers.
  *
  * Shortcuts (⌘, or Ctrl): B bold, I italic, K link, S save now, P preview,
  * ⇧N new draft, Esc menu.
@@ -52,8 +53,6 @@ import { type Snapshot, Sync } from "./sync";
 
 const IDLE_MS = 3500;
 const SAVE_LOCAL_MS = 300;
-const POLL_FIRST_MS = 5000;
-const POLL_MS = 10000;
 
 const NO_SNAPSHOT: Snapshot = { link: "unknown", tail: "saved", theirs: null };
 const NO_SERVER = "No server here. Saved on this device.";
@@ -87,8 +86,10 @@ export default function Editor() {
   const doc = useRef("# ");
   const prefsRef = useRef<Prefs>({ typewriter: true, focus: false });
   const snapRef = useRef<Snapshot>(NO_SNAPSHOT);
-  const timers = useRef<{ save?: number; idle?: number; flash?: number; poll?: number }>({});
+  const timers = useRef<{ save?: number; idle?: number; flash?: number }>({});
   const uploads = useRef(new Set<string>());
+  /** Posts whose box is on its way to the server, by address. */
+  const rowBusy = useRef(new Set<string>());
   const onDoc = useRef<() => void>(() => {});
   const onFiles = useRef<(files: File[], at: number | null) => boolean>(() => false);
   const onSnap = useRef<(s: Snapshot) => void>(() => {});
@@ -110,6 +111,8 @@ export default function Editor() {
   const [note, setNote] = useState<string | null>(null);
   const [wantTitle, setWantTitle] = useState<string | null>(null);
   const [pub, setPub] = useState<Pub>({ phase: "idle" });
+  const [flights, setFlights] = useState<Record<string, Flight>>({});
+  const [listVersion, setListVersion] = useState(0);
   const [mac, setMac] = useState(true);
   const [previewDoc, setPreviewDoc] = useState("");
 
@@ -196,7 +199,6 @@ export default function Editor() {
       );
       lookAt(d);
       setPub({ phase: "idle" });
-      window.clearTimeout(timers.current.poll);
       sync.current?.attach(d.id);
       requestAnimationFrame(() => {
         v.scrollDOM.scrollTop = 0;
@@ -229,15 +231,21 @@ export default function Editor() {
         }
       }
       if (!d) return flash("Couldn't open that draft.");
+      // Hiding or showing a post changes nothing in its text: what the server says of it wins.
+      if (l.published && d.published) {
+        const published = { ...d.published, ...l.published };
+        if (!l.published.hidden) delete published.hidden;
+        d = { ...d, published };
+        saveDraft(d);
+      }
       open(d);
     },
     [leave, open, flash, focusWriting],
   );
 
   /**
-   * Opens a post that's on the site: its draft if this device or the server has one, else one made from the file in
-   * the repo (the server reads it back). Resolves null once it's open; "sign-in" when it needs a session, or a line
-   * to show.
+   * Opens a post that's on the site: its draft, from this device or the server's list. Resolves null once it's open;
+   * "sign-in" when it needs a session, or a line to show.
    */
   const openPost = useCallback(
     async (slug: string): Promise<string | null> => {
@@ -249,61 +257,24 @@ export default function Editor() {
       const link = snapRef.current.link;
       if (link === "out") return "sign-in";
       if (link === "offline") return NO_SERVER;
-      const r = await api.importPost(slug);
-      if (!r.ok) {
-        return r.kind === "signed-out" ? "sign-in"
-          : r.kind === "offline" ? NO_SERVER
-          : r.status === 404 ? "That post isn't in the repo any more."
-          : "Couldn't open that post.";
-      }
-      const t = r.data.draft;
-      leave();
-      const had = loadDraft(t.id);
-      const keep = had && (had.dirty || had.base >= t.updated);
-      const d: Draft = keep
-        ? { ...had, published: t.published }
-        : {
-            id: t.id,
-            doc: t.doc,
-            updated: t.updated,
-            base: t.updated,
-            dirty: false,
-            published: t.published,
-            // A post you've come to change opens from the top, the caret at the end of its title.
-            caret: Math.max(2, t.doc.indexOf("\n")),
-          };
-      saveDraft(d);
-      setMenu(false);
-      setMode("write");
-      open(d);
-      focusWriting();
+      const all = await sync.current?.list();
+      if (!all) return snapRef.current.link === "out" ? "sign-in" : NO_SERVER;
+      const found = all.find((l) => l.published?.slug === slug);
+      if (!found) return "That post isn't here any more.";
+      await openListing(found);
       return null;
     },
-    [openListing, leave, open, focusWriting],
+    [openListing],
   );
   useEffect(() => {
     openPostRef.current = openPost;
   }, [openPost]);
 
-  /** The menu's click on a post with no draft here; signed out, it waits for the sign-in and says so. */
-  const editPost = useCallback(
-    async (slug: string, title: string): Promise<string | null> => {
-      const msg = await openPost(slug);
-      if (msg === "sign-in") {
-        wantSlug.current = slug;
-        setWantTitle(title);
-        return null;
-      }
-      return msg;
-    },
-    [openPost],
-  );
-
   const deleteCurrent = useCallback(async () => {
     const was = id.current;
     if (snapRef.current.link === "in") {
       const r = await api.remove(was);
-      if (!r.ok && r.kind === "conflict") return flash("Unpublish it first.");
+      if (!r.ok && r.kind === "conflict") return flash("Hide it first.");
     }
     removeDraft(was);
     const next = listLocal()[0];
@@ -322,53 +293,51 @@ export default function Editor() {
         flash("Sign in to add pictures");
         return true;
       }
-      void (async () => {
-        for (const file of files) {
-          let n = 1;
-          while (uploads.current.has(`![Uploading${n > 1 ? ` ${n}` : ""}…]()`)) n++;
-          const holder = `![Uploading${n > 1 ? ` ${n}` : ""}…]()`;
-          uploads.current.add(holder);
-          placePicture(v, holder, at);
-          flash("Uploading…", 0);
+      // Every placeholder goes in at once, in order, so the page shows where each picture will be; the uploads then
+      // run side by side and each swaps its own placeholder for the address the server gives.
+      const jobs = files.map((file) => {
+        let n = 1;
+        while (uploads.current.has(`![Uploading${n > 1 ? ` ${n}` : ""}…]()`)) n++;
+        const holder = `![Uploading${n > 1 ? ` ${n}` : ""}…]()`;
+        uploads.current.add(holder);
+        placePicture(v, holder, at);
+        at = null;
+        return { file, holder };
+      });
+      flash("Uploading…", 0);
+      void Promise.all(
+        jobs.map(async ({ file, holder }): Promise<string | null> => {
+          let problem: string | null = null;
           try {
             const r = await api.media(await preparePicture(file));
             if (r.ok) {
               resolvePicture(v, holder, `![](${r.data.url})`);
-              flash("Picture added");
-            } else {
-              resolvePicture(v, holder, "");
-              flash(
-                r.kind === "signed-out" ? "Signed out. Sign in to add pictures."
-                : r.kind === "too-big" ? "That picture is too big."
-                : r.kind === "offline" ? "Couldn't reach the server."
-                : "Couldn't add that picture.",
-              );
+              uploads.current.delete(holder);
+              return null;
             }
+            problem =
+              r.error === "has-metadata" ? "That picture still carries camera or location data, so it wasn't added."
+              : r.kind === "signed-out" ? "Signed out. Sign in to add pictures."
+              : r.kind === "too-big" ? "That picture is too big."
+              : r.kind === "offline" ? "Couldn't reach the server, so a picture wasn't added."
+              : "Couldn't add that picture.";
           } catch {
-            resolvePicture(v, holder, "");
-            flash("Couldn't read that picture.");
+            problem = "Couldn't read that picture.";
           }
+          resolvePicture(v, holder, "");
           uploads.current.delete(holder);
-          at = null;
-        }
-      })();
+          return problem;
+        }),
+      ).then((problems) => {
+        const bad = problems.find((x) => x);
+        if (bad) flash(bad, 9000);
+        else flash(files.length > 1 ? "Pictures added" : "Picture added");
+      });
       return true;
     };
   }, [flash]);
 
   // --- Publishing ------------------------------------------------------------------------------------------------------------
-
-  const watchBuild = useCallback((sha: string, slug: string) => {
-    window.clearTimeout(timers.current.poll);
-    let tries = 0;
-    const tick = async () => {
-      const r = await api.deploy(sha);
-      if (r.ok && r.data.state === "live") return setPub({ phase: "live", slug });
-      if (r.ok && r.data.state === "failed") return setPub({ phase: "failed", slug });
-      if (++tries < 90) timers.current.poll = window.setTimeout(tick, POLL_MS);
-    };
-    timers.current.poll = window.setTimeout(tick, POLL_FIRST_MS);
-  }, []);
 
   const publish = useCallback(
     async (post: { slug: string; date: string; dek: string }) => {
@@ -396,10 +365,10 @@ export default function Editor() {
             r.error === "slug-taken" ? "That address belongs to another post."
             : r.error === "empty-title" ? "Give it a title first."
             : r.error === "bad-slug" ? "That address isn't allowed."
-            : r.error === "missing-media" ? `A picture is missing from the server (${r.detail ?? "unknown"}).`
+            : r.error === "missing-media" ? "A picture in the text isn't on the server. Take it out or add it again."
             : r.kind === "signed-out" ? "Signed out. Sign in from the menu."
             : r.kind === "offline" ? "Couldn't reach the server."
-            : `The server said no${r.detail ? `: ${r.detail}` : r.error ? ` (${r.error})` : ""}.`,
+            : `The server said no${r.error ? ` (${r.error})` : ""}.`,
         });
       }
       const d = loadDraft(id.current);
@@ -408,31 +377,72 @@ export default function Editor() {
           ...d,
           dek: post.dek,
           pubDoc: d.doc,
-          published: { slug: post.slug, date: post.date, dek: post.dek, commit: r.data.commit, at: Date.now() },
+          published: r.data.published ?? { slug: post.slug, date: post.date, dek: post.dek, at: Date.now() },
         };
         saveDraft(next);
         lookAt(next);
       }
       await s.refresh(id.current);
-      setPub({ phase: "committed", slug: post.slug });
-      watchBuild(r.data.commit, post.slug);
+      setListVersion((v) => v + 1);
+      setPub({ phase: "live", slug: post.slug });
     },
-    [persist, lookAt, watchBuild],
+    [persist, lookAt],
   );
 
-  const unpublish = useCallback(async () => {
-    const r = await api.unpublish(id.current);
-    if (!r.ok) return flash(r.kind === "offline" ? "Couldn't reach the server." : "Couldn't take it down.");
-    const d = loadDraft(id.current);
-    if (d) {
-      const next: Draft = { ...d, published: null, pubDoc: undefined };
-      saveDraft(next);
-      lookAt(next);
-    }
-    await sync.current?.refresh(id.current);
-    setMenu(false);
-    flash("Taken down. The log rebuilds in a minute.");
-  }, [flash, lookAt]);
+  /** A post's box while its tick is on its way to the server. */
+  const setFlight = useCallback((slug: string, flight: Flight | null) => {
+    setFlights((all) => {
+      const next = { ...all };
+      if (flight) next[slug] = flight;
+      else delete next[slug];
+      return next;
+    });
+  }, []);
+
+  /**
+   * The box beside a post on the log: hide it or show it again. It's live as the server answers. Resolves null
+   * once it's done, or a line for the menu to show.
+   */
+  const setVisible = useCallback(
+    async (slug: string, title: string, draftId: string, visible: boolean): Promise<string | null> => {
+      if (rowBusy.current.has(slug)) return null;
+      const link = snapRef.current.link;
+      if (link === "out") return "Sign in to hide or show posts.";
+      if (link === "offline") return NO_SERVER;
+      const verb = visible ? "show" : "hide";
+      // Taken before the first await, so a second tick can't get in while the first is on its way.
+      rowBusy.current.add(slug);
+      setFlight(slug, { visible });
+      const r = await api.visibility(draftId, visible);
+      rowBusy.current.delete(slug);
+      setFlight(slug, null);
+      if (!r.ok) {
+        if (r.error === "already-hidden" || r.error === "already-visible") setListVersion((v) => v + 1);
+        return (
+          r.error === "already-hidden" ? "It was already hidden."
+          : r.error === "already-visible" ? "It was already on the log."
+          : r.error === "slug-taken" ? "That address belongs to another post now."
+          : r.kind === "signed-out" ? "Signed out. Sign in from the menu."
+          : r.kind === "offline" ? "Couldn't reach the server."
+          : `Couldn't ${verb} ${title}.`
+        );
+      }
+
+      // This device's copy of the draft, if it has one, follows; so does the status line when it's the open one.
+      const d = loadDraft(draftId);
+      if (d?.published) {
+        const published = { ...d.published };
+        if (visible) delete published.hidden;
+        else published.hidden = true;
+        const next: Draft = { ...d, published };
+        saveDraft(next);
+        if (draftId === id.current) lookAt(next);
+      }
+      setListVersion((v) => v + 1);
+      return null;
+    },
+    [setFlight, lookAt],
+  );
 
   // --- Sign in, conflicts, settings --------------------------------------------------------------------------------------
 
@@ -446,17 +456,106 @@ export default function Editor() {
 
   const loadServerList = useCallback(() => sync.current?.list() ?? Promise.resolve(null), []);
 
-  const takeTheirs = useCallback(() => {
-    const t = sync.current?.takeTheirs();
+  const takeTheirs = useCallback(async () => {
+    const t = await sync.current?.takeTheirs();
     const d = t && loadDraft(t.id);
-    if (d) open(d);
+    if (d) {
+      open(d);
+      flash("Your text is kept in Versions");
+    } else flash("Couldn't set your text aside, so nothing was changed. Try again.");
     focusWriting();
-  }, [open, focusWriting]);
+  }, [open, focusWriting, flash]);
 
   const keepMine = useCallback(() => {
     sync.current?.keepMine();
     focusWriting();
   }, [focusWriting]);
+
+  const loadVersions = useCallback(async () => {
+    const r = await api.versions(id.current);
+    return r.ok ? r.data : r.status === 404 ? [] : null;
+  }, []);
+
+  const loadDevices = useCallback(() => sync.current?.devices() ?? Promise.resolve(null), []);
+
+  /** Brings an old version back as the open draft; the text it replaces is kept as a version by the server. */
+  const restore = useCallback(
+    async (version: number): Promise<string | null> => {
+      persist();
+      if (!(await sync.current?.flush())) return "Couldn't save the draft first, so nothing was restored.";
+      const r = await api.restore(id.current, version);
+      if (!r.ok) return "Couldn't restore that version.";
+      const t = r.data.draft;
+      const d: Draft = {
+        ...(loadDraft(id.current) ?? blankDraft(id.current)),
+        doc: t.doc,
+        updated: Date.now(),
+        base: t.updated,
+        dirty: false,
+        published: t.published,
+        caret: Math.max(2, t.doc.indexOf("\n")),
+      };
+      saveDraft(d);
+      setMenu(false);
+      setMode("write");
+      open(d);
+      focusWriting();
+      flash("Restored. The text it replaced is in Versions");
+      return null;
+    },
+    [persist, open, flash, focusWriting],
+  );
+
+  /** Everything on the server as one zip, built here: the posts, the drafts, every version, the pictures, log.json. */
+  const exportAll = useCallback(async (): Promise<string | null> => {
+    const r = await api.everything();
+    if (!r.ok) return r.kind === "signed-out" ? "Signed out. Sign in from the menu." : "Couldn't reach the server.";
+    const all = r.data;
+    const text = new TextEncoder();
+    const files: ZipFile[] = [];
+    for (const p of all.posts) {
+      const meta = { title: p.title, date: p.date, ...(p.dek ? { dek: p.dek } : {}) };
+      files.push({ name: `posts/${p.slug}.md`, data: text.encode(serializePost(meta, p.body)) });
+    }
+    for (const d of all.drafts) files.push({ name: `drafts/${d.id}.md`, data: text.encode(d.doc), time: d.updated });
+    const seen = new Set<string>();
+    for (const v of all.versions) {
+      let name = `versions/${v.draft_id}/${v.created}-${v.reason}.md`;
+      if (seen.has(name)) name = `versions/${v.draft_id}/${v.created}-${v.reason}-${v.id}.md`;
+      seen.add(name);
+      files.push({ name, data: text.encode(v.doc), time: v.created });
+    }
+    let missed = 0;
+    const queue = [...all.media];
+    await Promise.all(
+      Array.from({ length: 6 }, async () => {
+        for (let m = queue.shift(); m; m = queue.shift()) {
+          try {
+            const res = await fetch(`/api/log/media/${m.id}.${m.ext}`, { credentials: "same-origin" });
+            if (!res.ok) throw new Error();
+            files.push({ name: `img/${m.id}.${m.ext}`, data: new Uint8Array(await res.arrayBuffer()), time: m.created });
+          } catch {
+            missed++;
+          }
+        }
+      }),
+    );
+    files.push({ name: "log.json", data: text.encode(JSON.stringify(all, null, 2)) });
+    const url = URL.createObjectURL(zip(files));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `log-${today()}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return missed ? `Exported, but ${missed} ${missed === 1 ? "picture" : "pictures"} couldn't be fetched.` : null;
+  }, []);
+
+  const signOutEverywhere = useCallback(async (): Promise<string | null> => {
+    const ok = await sync.current?.signOutEverywhere();
+    return ok ? null : "Couldn't sign out. Try again.";
+  }, []);
 
   const changePrefs = useCallback((next: Prefs) => {
     prefsRef.current = next;
@@ -514,7 +613,7 @@ export default function Editor() {
       doc.current = text;
       setWords(wordCount(text));
       setTitle(docToParts(text).title);
-      setPub((p) => (p.phase === "idle" || p.phase === "publishing" || p.phase === "committed" ? p : { phase: "idle" }));
+      setPub((p) => (p.phase === "idle" || p.phase === "publishing" ? p : { phase: "idle" }));
       hush();
       persistSoon();
     };
@@ -553,14 +652,14 @@ export default function Editor() {
     s.attach(start.id);
     if (asked === null) void s.probe();
     else {
-      void Promise.all([s.probe(), editSlug ? loadPosts() : Promise.resolve([])]).then(([, rows]) => {
+      void s.probe().then(() => {
         if (gone) return;
         window.history.replaceState(null, "", window.location.pathname);
         if (!editSlug) return;
         const link = snapRef.current.link;
         if (link === "in") return; // signing in already started opening it
         if (link === "out") {
-          setWantTitle(rows.find((r) => r.slug === editSlug)?.title ?? editSlug);
+          setWantTitle(editSlug);
           setMenu(true);
         } else {
           wantSlug.current = null;
@@ -599,8 +698,14 @@ export default function Editor() {
       if (e.movementX || e.movementY) unhush();
     };
     const onPoint = () => unhush();
+    // Hiding or leaving the page: this device first, then one last save to the server that outlives the page.
+    const goingAway = () => {
+      persist();
+      s.leave();
+    };
     const away = () => {
-      if (document.visibilityState === "hidden") persist();
+      if (document.visibilityState === "hidden") goingAway();
+      else void s.probe(); // back: still signed in? (another device may have signed everything out)
     };
     const online = () => void s.probe();
     const vv = window.visualViewport;
@@ -622,6 +727,8 @@ export default function Editor() {
       pressedHere = true;
     };
     const onStray = (e: MouseEvent) => {
+      // A label hands its click on to its box as a second click: that one belongs to the click just let through.
+      if (e.target instanceof HTMLInputElement) return;
       if (!pressedHere && e.detail > 0 && performance.now() - opened < 2500) {
         e.preventDefault();
         e.stopPropagation();
@@ -635,7 +742,7 @@ export default function Editor() {
     window.addEventListener("mousemove", onMove, { passive: true });
     window.addEventListener("pointerdown", onPoint, { passive: true });
     window.addEventListener("touchstart", onPoint, { passive: true });
-    window.addEventListener("pagehide", persist);
+    window.addEventListener("pagehide", goingAway);
     window.addEventListener("online", online);
     document.addEventListener("visibilitychange", away);
     vv?.addEventListener("resize", fit);
@@ -644,7 +751,7 @@ export default function Editor() {
     const t = timers.current;
     return () => {
       gone = true;
-      persist();
+      goingAway();
       s.forget();
       window.removeEventListener("pointerdown", onPressed, true);
       window.removeEventListener("click", onStray, true);
@@ -652,7 +759,7 @@ export default function Editor() {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("pointerdown", onPoint);
       window.removeEventListener("touchstart", onPoint);
-      window.removeEventListener("pagehide", persist);
+      window.removeEventListener("pagehide", goingAway);
       window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", away);
       vv?.removeEventListener("resize", fit);
@@ -673,14 +780,14 @@ export default function Editor() {
   const showChrome = !quiet || over || conflict || !!note;
 
   // "Published Dec 10", with the year only once it isn't this one's; "· unpublished changes" once the text has moved on.
+  // A hidden post says so first: "Hidden · published Dec 10".
   const head = info.published
-    ? `Published ${formatDate(info.published.date).replace(`, ${new Date().getFullYear()}`, "")}${info.edited ? " · unpublished changes" : ""}`
+    ? `${info.published.hidden ? "Hidden · published" : "Published"} ${formatDate(info.published.date).replace(`, ${new Date().getFullYear()}`, "")}${info.edited ? " · unpublished changes" : ""}`
     : "Draft";
 
   let tail: React.ReactNode;
   if (note) tail = note;
   else if (pub.phase === "publishing") tail = "Publishing…";
-  else if (pub.phase === "committed") tail = "Committed — building…";
   else if (pub.phase === "live") {
     tail = (
       <>
@@ -690,12 +797,11 @@ export default function Editor() {
         </a>
       </>
     );
-  } else if (pub.phase === "failed") tail = "Build failed";
-  else if (conflict) {
+  } else if (conflict) {
     tail = (
       <>
         Changed on another device —{" "}
-        <button type="button" onClick={takeTheirs} className={`${HIT} cursor-pointer text-bone underline decoration-dashed decoration-dim underline-offset-[0.22em] hover:decoration-bone`}>
+        <button type="button" onClick={() => void takeTheirs()} className={`${HIT} cursor-pointer text-bone underline decoration-dashed decoration-dim underline-offset-[0.22em] hover:decoration-bone`}>
           Load theirs
         </button>
         {" · "}
@@ -740,9 +846,12 @@ export default function Editor() {
           mac={mac}
           want={wantTitle}
           loadServerList={loadServerList}
+          flights={flights}
+          listVersion={listVersion}
+          loadVersions={loadVersions}
+          loadDevices={loadDevices}
           onNew={newDraft}
           onOpen={openListing}
-          onEditPost={editPost}
           onPreview={togglePreview}
           onPublish={() => {
             setMenu(false);
@@ -750,11 +859,14 @@ export default function Editor() {
             // A finished publish is over; opening the panel again (to move the post, say) starts a new one.
             if (pub.phase === "error" || pub.phase === "live") setPub({ phase: "idle" });
           }}
-          onUnpublish={unpublish}
+          onVisible={setVisible}
+          onRestore={restore}
+          onExport={exportAll}
           onDelete={deleteCurrent}
           onPrefs={changePrefs}
           onSignIn={signIn}
           onSignOut={() => void sync.current?.signOut()}
+          onSignOutEverywhere={signOutEverywhere}
         />
       )}
 
@@ -767,7 +879,7 @@ export default function Editor() {
           onSubmit={publish}
           onClose={() => {
             setPanel(false);
-            if (pub.phase === "error" || pub.phase === "failed") setPub({ phase: "idle" });
+            if (pub.phase === "error") setPub({ phase: "idle" });
             if (mode === "write") focusWriting();
           }}
         />

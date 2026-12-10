@@ -6,12 +6,13 @@
 // halcyn.dev names and www.aviyadava.com redirect there (301). All four are custom domains here;
 // halcyn.dev stays attached so it can answer with the redirect.
 //
-// The log (/log, edited at /log/write) keeps its drafts and pictures in the KV namespace LOG, and its
-// Worker API (worker/log/) commits posts to GITHUB_REPO. The namespace is "avi-site-log" (made with
-// `wrangler kv namespace create`; `wrangler dev` keeps its own local copy). Secrets are never in this file;
-// set them once with `wrangler secret put`: LOG_PASSPHRASE, LOG_SECRET (a long random string) and
-// GITHUB_TOKEN (fine-grained, this repo only: Contents read/write). Locally they come from .dev.vars, with
-// GITHUB_API pointing at a mock.
+// The log (/log, edited at /log/write) lives in the D1 database "avi-site-log" (binding DB: drafts, posts,
+// versions, sessions, throttles; schema in migrations/, applied with `wrangler d1 migrations apply`) and keeps
+// its pictures in the KV namespace "avi-site-log" (binding LOG, keys media:<id>); its Worker API (worker/log/)
+// is the only writer. `wrangler dev` keeps its own local copies of both. Secrets are never in this file; set
+// them once with `wrangler secret put`: LOG_PASSPHRASE, LOG_SECRET (a long random string) and
+// LOG_BACKUP_TOKEN_SHA256 (the hex SHA-256 of the bearer token that may read /api/log/backup). Locally they
+// come from .dev.vars. The database was made with `wrangler d1 create avi-site-log` (2026-12-10).
 {
   "name": "avi-site",
   "compatibility_date": "2026-09-29",
@@ -23,11 +24,14 @@
     "run_worker_first": true
   },
   "kv_namespaces": [{ "binding": "LOG", "id": "521059f42ae24371b9a0fdae98b26820" }],
-  "vars": {
-    "GITHUB_REPO": "ay2609/avi-site",
-    "GITHUB_BRANCH": "main",
-    "GITHUB_API": "https://api.github.com"
-  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "avi-site-log",
+      "database_id": "9b88f2fa-45ed-473a-b0e7-fe7578017534",
+      "migrations_dir": "migrations"
+    }
+  ],
   "routes": [
     { "pattern": "aviyadava.com", "custom_domain": true },
     { "pattern": "www.aviyadava.com", "custom_domain": true },

@@ -1,19 +1,17 @@
-import { excerpt, renderMarkdown } from "@/lib/log/markdown";
-import { allPosts } from "@/lib/log/posts";
+/**
+ * The RSS feed and the JSON list of posts, made from what the database says is visible. The feed is RSS 2.0 with
+ * each post whole in `content:encoded`, so a reader needs nothing else; the body's own addresses are root-relative
+ * (pictures, links between posts), and a feed has no page to resolve them against, so they are made absolute.
+ */
 
-/** The feed is a file, written at build like every page. */
-export const dynamic = "force-static";
+import { excerpt, renderMarkdown } from "../../src/lib/log/markdown";
+import type { PostParts } from "../../src/lib/log/render";
 
 const SITE = "https://aviyadava.com";
 
-/**
- * RSS 2.0 with each post whole in `content:encoded`, so a reader needs
- * nothing else. The body's own addresses are root-relative (the pictures,
- * links between posts); a feed has no page to resolve them against, so they
- * are made absolute here.
- */
-export function GET() {
-  const posts = allPosts();
+export const FEED_DESCRIPTION = "Notes, half-finished thinking and pictures, in one column.";
+
+export function feedXml(posts: PostParts[]): string {
   const items = posts.map((p) => {
     const url = `${SITE}/log/${p.slug}`;
     const html = renderMarkdown(p.body).replace(/(\s(?:src|href)=")\//g, `$1${SITE}/`);
@@ -28,13 +26,13 @@ export function GET() {
       "    </item>",
     ].join("\n");
   });
-  const xml = [
+  return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">`,
     "  <channel>",
     "    <title>Log — Avi Yadava</title>",
     `    <link>${SITE}/log</link>`,
-    "    <description>Notes, half-finished thinking and pictures, in one column.</description>",
+    `    <description>${FEED_DESCRIPTION}</description>`,
     "    <language>en</language>",
     ...(posts[0] ? [`    <lastBuildDate>${rfc822(posts[0].meta.date)}</lastBuildDate>`] : []),
     `    <atom:link href="${SITE}/log/feed.xml" rel="self" type="application/rss+xml"/>`,
@@ -43,7 +41,11 @@ export function GET() {
     "</rss>",
     "",
   ].join("\n");
-  return new Response(xml, { headers: { "Content-Type": "application/rss+xml; charset=utf-8" } });
+}
+
+/** [{slug, title, date, dek?}], as the list the editor used to read. */
+export function postsJson(rows: { slug: string; title: string; date: string; dek: string }[]): string {
+  return JSON.stringify(rows.map((r) => ({ slug: r.slug, title: r.title, date: r.date, ...(r.dek ? { dek: r.dek } : {}) })));
 }
 
 /** "2026-12-10" → "Thu, 10 Dec 2026 12:00:00 GMT": noon, so no zone moves the day. */

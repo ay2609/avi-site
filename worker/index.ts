@@ -4,17 +4,20 @@
  * site's address (Oct 28); the old address and the www names send every
  * request there for good, path and query kept. Everything else — the
  * canonical host, workers.dev, a local `wrangler dev` — is served as-is, except
- * /api/log/*, the log's editor API (worker/log/), which answers here instead.
+ * /api/log/*, the log's editor API (worker/log/), and /log*, the public log made from its database (worker/site/),
+ * which answer here instead.
  */
 
 import { handleLog } from "./log";
 import type { Env } from "./log/http";
+import { handleSite, isLogPath } from "./site";
+import type { Ctx } from "./site/respond";
 
 const CANONICAL = "aviyadava.com";
 const MOVED = new Set(["halcyn.dev", "www.halcyn.dev", "www.aviyadava.com"]);
 
 const worker = {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: Ctx): Promise<Response> {
     const url = new URL(request.url);
     if (MOVED.has(url.hostname)) {
       url.protocol = "https:";
@@ -23,6 +26,7 @@ const worker = {
       return Response.redirect(url.toString(), 301);
     }
     if (url.pathname === "/api/log" || url.pathname.startsWith("/api/log/")) return handleLog(request, env);
+    if (isLogPath(url.pathname)) return handleSite(request, env, ctx);
     return env.ASSETS.fetch(request);
   },
 };
