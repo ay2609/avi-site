@@ -6,10 +6,12 @@ import IsoField from "@/lib/iso/IsoField";
 import Clock from "@/components/Clock";
 import EndMark from "@/components/EndMark";
 import SoundToggle from "@/components/SoundToggle";
+import SwipeLink from "@/components/SwipeLink";
 import ThemeSwitch from "@/components/ThemeSwitch";
 import { advance, HIT, LABEL } from "@/components/furniture";
 import { ARTICLES, type ArticleId } from "@/lib/stage/articles";
 import { useOpenOnClick } from "@/lib/stage/click";
+import { LOG_WORD } from "@/lib/stage/swipe";
 
 /**
  * Size text to span its container.
@@ -174,6 +176,16 @@ export default function Newspaper({
         {/* Above the name, whose glyphs overhang its box and would take the clicks. */}
         <div className={`${LABEL} relative z-10 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2`}>
           <ThemeSwitch />
+          {/* The way into the log (Dec 10): a link like the footer's, whose click slides the page away. `ml-auto`
+              sets it right, beside the clock; on a phone the clock's too long to share the row, wraps under, and
+              the link stays at the right of the switch's row. */}
+          <SwipeLink
+            href="/log"
+            direction="forward"
+            className={`${HIT} ml-auto text-bone transition-colors hover:text-dim`}
+          >
+            {LOG_WORD} <span aria-hidden>→</span>
+          </SwipeLink>
           {/* Ticks aloud while hovered, with the sound on. */}
           <Clock className="text-bone" data-sfx="clock" />
         </div>
