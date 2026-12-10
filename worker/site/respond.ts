@@ -26,15 +26,22 @@ export function bytes(text: string): Uint8Array<ArrayBuffer> {
   return encoder.encode(text);
 }
 
+/**
+ * Cloudflare Web Analytics, which Cloudflare itself adds to every page of the site: its one script and the address it
+ * reports to. Nothing else from outside may run or be fetched.
+ */
+const BEACON_SCRIPT = "https://static.cloudflareinsights.com";
+const BEACON_REPORT = "https://cloudflareinsights.com";
+
 /** The Content-Security-Policy for an HTML page whose inline scripts hash to `hashes`. */
 export function csp(hashes: readonly string[] = []): string {
   return [
     "default-src 'self'",
-    `script-src 'self' ${hashes.join(" ")}`.trim(),
+    `script-src 'self' ${BEACON_SCRIPT} ${hashes.join(" ")}`.trim(),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self' ${BEACON_REPORT}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
