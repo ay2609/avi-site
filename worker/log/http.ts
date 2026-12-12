@@ -52,6 +52,8 @@ export interface Env {
   LOG_SECRET?: string;
   /** Hex SHA-256 of the bearer token that may read /api/log/backup; without it the backup routes answer 503. */
   LOG_BACKUP_TOKEN_SHA256?: string;
+  /** The deployed version (wrangler.jsonc `version_metadata`); the public log's cache keys carry its id. */
+  VERSION?: { id: string };
 }
 
 /** What a handler needs once the router has checked the bindings are there. */

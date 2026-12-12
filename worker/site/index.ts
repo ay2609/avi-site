@@ -5,7 +5,7 @@
  * two of publishing, and nothing a reader can see is in the build.
  *
  * Caching: each request reads the generation `meta.gen` (bumped in the same transaction as every change to what the
- * public can see), then looks for the finished response in `caches.default` under `<gen><path>`. A hide, a show or an
+ * public can see), then looks for the finished response in `caches.default` under `<deploy version>/<gen><path>`. A hide, a show or an
  * edit makes a new generation, so the old copy is never asked for again: it can't be served after a hide, and
  * a client's `If-None-Match` is answered 304 only when it is the current generation's body. Browsers are told to
  * revalidate every time. A 404 is never cached.
@@ -101,7 +101,9 @@ async function page(
   if (!gen) return unavailable(request, url, 503);
   // Keyed on the site's own host: the Cache API on a custom domain is only sure to keep keys in its own zone. The
   // path can't be asked for from outside (the Worker answers every /__log-cache address with nothing it stores).
-  const key = new Request(`${url.origin}/__log-cache/${gen}${path}`);
+  // The deploy's version is in the key too: a page set into an older build's shell names that build's script files,
+  // which a new deploy no longer has, and nothing in the database changes when only the code does.
+  const key = new Request(`${url.origin}/__log-cache/${env.VERSION?.id ?? "dev"}/${gen}${path}`);
   const cache = cacheStore();
   const hit = await cache.match(key);
   if (hit) {
