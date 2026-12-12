@@ -270,7 +270,8 @@ export default function Newspaper({
       {/* 3 — The work: equal tiles, two across (one on phones), each the same
           anatomy — name, a line, its art at 4:3 — so a new
           project is one more tile. The owner's order (Nov 4): drone, watch;
-          fractals, player; attractors, outbox. */}
+          fractals, attractors; outbox, camera. The player is archived for now (Dec 12): its tile is off
+          the page, but /player and its code stay, so it comes back by restoring the tile. */}
       <div className="grid grid-cols-1 md:grid-cols-2">
         <Article
           title={TITLES.drone}
@@ -300,16 +301,6 @@ export default function Newspaper({
             </>
           }
           slot={{ id: "fractals", ref: slotRefs.fractals, onOpen: () => onOpen("fractals") }}
-        />
-        <Article
-          title={TITLES.player}
-          dek={
-            <>
-              What I&rsquo;m building now: a pocket player for lossless files and wired headphones, with a tiny
-              screen for the album art.
-            </>
-          }
-          slot={{ id: "player", ref: slotRefs.player, onOpen: () => onOpen("player") }}
         />
         <Article
           title={TITLES.attractors}
