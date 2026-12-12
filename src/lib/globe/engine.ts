@@ -227,6 +227,10 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
     if (e.key === "+" || e.key === "=") zoomBy(1.25, 0.25);
     else if (e.key === "-" || e.key === "_") zoomBy(1 / 1.25, 0.25);
     else if (e.key === "0") zoomTo(1, 0.25);
+    else if (e.key === " ") { // Space holds the idle turn, and lets it go again
+      e.preventDefault();
+      spin.paused = !spin.paused;
+    }
   }
   function onDblClick(e: MouseEvent) {
     if (!S.stage) return;
@@ -485,7 +489,7 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
   // The next frame is asked for 26 ms after the last one started: past the 16.7 ms vsync, before the 33.3 ms one,
   // so 60 Hz and 120 Hz displays both draw at 30 fps.
   const SPIN = 0.12, SPIN_RESUME_MS = 1000; // rad/s (the first globe's .002 a frame at 60), and the beat before it
-  const spin = { v: SPIN, held: -1e9 };
+  const spin = { v: SPIN, held: -1e9, paused: false };
   const tick = () => {
     const wait = S.lastFrame + 26 - performance.now();
     S.timer = wait > 1 ? window.setTimeout(tick, wait) : (stage.requestFrame(), 0);
@@ -503,7 +507,7 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
     }
     // The idle turn, as the first globe had it: stops under a drag or a hovered city, back a second after, eased in.
     const dts = Math.min(0.1, Math.max(0, (frame.now - S.lastFrame) / 1000));
-    if (controls.dragging || down || (net && net.st.hover >= 0)) {
+    if (spin.paused || controls.dragging || down || (net && net.st.hover >= 0)) {
       spin.v = 0;
       spin.held = frame.now;
     } else if (running() && frame.now - spin.held > SPIN_RESUME_MS) {
