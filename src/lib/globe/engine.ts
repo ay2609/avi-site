@@ -484,6 +484,8 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
   // ---- the driver: 30 fps while packets run, nothing while calm ----
   // The next frame is asked for 26 ms after the last one started: past the 16.7 ms vsync, before the 33.3 ms one,
   // so 60 Hz and 120 Hz displays both draw at 30 fps.
+  const SPIN = 0.12, SPIN_RESUME_MS = 1000; // rad/s (the first globe's .002 a frame at 60), and the beat before it
+  const spin = { v: SPIN, held: -1e9 };
   const tick = () => {
     const wait = S.lastFrame + 26 - performance.now();
     S.timer = wait > 1 ? window.setTimeout(tick, wait) : (stage.requestFrame(), 0);
@@ -498,6 +500,15 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
     if (net) {
       net.st.clock = S.clock;
       net.st.packets = running();
+    }
+    // The idle turn, as the first globe had it: stops under a drag or a hovered city, back a second after, eased in.
+    const dts = Math.min(0.1, Math.max(0, (frame.now - S.lastFrame) / 1000));
+    if (controls.dragging || down || (net && net.st.hover >= 0)) {
+      spin.v = 0;
+      spin.held = frame.now;
+    } else if (running() && frame.now - spin.held > SPIN_RESUME_MS) {
+      spin.v += (SPIN - spin.v) * Math.min(1, dts * 0.6);
+      cam.lon -= spin.v * dts;
     }
     tieTheme();
     placeLabels();
