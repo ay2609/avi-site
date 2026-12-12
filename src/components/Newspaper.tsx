@@ -37,7 +37,12 @@ const TITLES = {
   outbox: "Agent Outbox",
   camera: "Retro CCD Camera",
 } as const;
-const TITLE_SIZE = `clamp(1.5rem, ${(86 / Math.max(...Object.values(TITLES).map(advance))).toFixed(2)}cqw, 4rem)`;
+/**
+ * The longest title fills the tile's line beside "Open ↗" (Dec 12: the cue sits on the title's line, not above it):
+ * the tile's width less its padding (2 × 16px) and room for the cue and its gap (72px), over the title's advance.
+ */
+const LONGEST = Math.max(...Object.values(TITLES).map(advance)).toFixed(3);
+const TITLE_SIZE = `clamp(1.5rem, calc((100cqw - 104px) / ${LONGEST}), 4rem)`;
 
 /** Body copy, in the text face — Instrument Serif is for titles only. */
 const PROSE = "font-text-ui text-[1.125rem] leading-[1.6] text-bone";
@@ -78,8 +83,8 @@ function OpenCue({ className = "" }: { className?: string }) {
 }
 
 /**
- * One project's tile (Oct 27: every project the same): "Open ↗" set right,
- * its name, a line of copy, and its art at 4:3 across the foot, bleeding to
+ * One project's tile (Oct 27: every project the same): its name with "Open ↗"
+ * set right on the same line (Dec 12), a line of copy, and its art at 4:3 across the foot, bleeding to
  * the rules.
  *
  * The art is an empty slot a document-level layer sits over (see Stage), and
@@ -114,15 +119,28 @@ function Article({
         className="ring-flicker pointer-events-none absolute -inset-x-px -top-px -bottom-px z-10 border border-bone"
       />
       <div className="px-4 pb-4 pt-4">
-        <div className={`${LABEL} flex justify-end`}>
-          <OpenCue className="group-hover:text-bone group-focus-visible:text-bone group-data-[hover]:text-bone" />
-        </div>
-        <h2
-          className="font-serif-ui mt-1.5 whitespace-nowrap uppercase leading-[0.86] tracking-[-0.02em] text-bone"
-          style={{ fontSize: TITLE_SIZE }}
+        {/* The cue on the title's line, set top right, the tops of its capitals level with the title's (Dec 12;
+            2.5px up to meet them). A tile under 300px wide (two across on a tablet) can't hold both at the smallest
+            title size, so there every tile sets it above the title, as before, and a row's tiles still match. */}
+        <div
+          className={
+            "flex flex-col-reverse gap-y-1.5 " +
+            "@min-[300px]:flex-row @min-[300px]:items-start @min-[300px]:justify-between @min-[300px]:gap-x-4"
+          }
         >
-          {title}
-        </h2>
+          <h2
+            className="font-serif-ui whitespace-nowrap uppercase leading-[0.86] tracking-[-0.02em] text-bone"
+            style={{ fontSize: TITLE_SIZE }}
+          >
+            {title}
+          </h2>
+          <OpenCue
+            className={
+              `${LABEL} self-end @min-[300px]:-mt-[2.5px] @min-[300px]:self-start ` +
+              "group-hover:text-bone group-focus-visible:text-bone group-data-[hover]:text-bone"
+            }
+          />
+        </div>
         {dek && <p className="font-text-ui mt-3 max-w-[30rem] text-[0.95rem] leading-[1.5] text-dim">{dek}</p>}
       </div>
       {/* The art, the same 4:3 in every tile, set at the foot so a row's tiles end level. */}
