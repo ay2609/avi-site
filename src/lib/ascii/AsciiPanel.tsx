@@ -200,7 +200,7 @@ export default function AsciiPanel({
     <pre
       ref={preRef}
       aria-hidden="true"
-      className={`font-mono-ui block h-full w-full select-none overflow-hidden whitespace-pre text-[10px] leading-[1.15] text-ascii ${className}`}
+      className={`font-ascii-ui block h-full w-full select-none overflow-hidden whitespace-pre text-[10px] leading-[1.15] text-ascii ${className}`}
       style={style}
     />
   );

@@ -8,8 +8,10 @@ import { ImageResponse } from "next/og";
  * The link previews (opengraph-image.tsx in src/app and each article's
  * route): the front page's furniture at 1200 × 630 — one column between solid
  * outer rules, dashed rules inside, mono labels, Instrument Serif headlines —
- * built once per deploy. The fonts are TTF/OTF copies in ./fonts (OFL; the
- * page itself loads woff2 through next/font, which next/og can't read).
+ * built once per deploy. The fonts are TTF/OTF copies in ./fonts (OFL, and MIT
+ * for Pressura; the page itself loads woff2 through next/font, which next/og
+ * can't read). Labels are Pressura Mono, with Plex Mono drawing the characters
+ * it lacks (arrows, dashes, the middle dot), as on the page.
  */
 
 export const OG_SIZE = { width: 1200, height: 630 };
@@ -26,6 +28,7 @@ const font = (file: string) => readFileSync(join(process.cwd(), "src/lib/og/font
 function fonts() {
   return [
     { name: "Instrument Serif", data: font("InstrumentSerif-Regular.ttf"), weight: 400 as const, style: "normal" as const },
+    { name: "Pressura Mono", data: font("Sovereign-Pressura-Mono-Medium.otf"), weight: 300 as const, style: "normal" as const },
     { name: "Plex Mono", data: font("IBMPlexMono-Light.otf"), weight: 300 as const, style: "normal" as const },
   ];
 }
@@ -39,7 +42,7 @@ export function dateline(now = new Date()): string {
 }
 
 export const label = {
-  fontFamily: "Plex Mono",
+  fontFamily: "Pressura Mono, Plex Mono",
   fontSize: 15,
   letterSpacing: "0.18em",
   textTransform: "uppercase" as const,

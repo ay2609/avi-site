@@ -100,7 +100,12 @@ body {
   font-family: var(--font-text), Georgia, "Times New Roman", serif;
 }
 .font-mono-ui {
-  font-family: var(--font-mono), ui-monospace, "SFMono-Regular", monospace;
+  font-family: var(--font-mono), var(--font-mono-plex), ui-monospace, "SFMono-Regular", monospace;
+}
+/* The ASCII fields stay in Plex alone: their ramps use characters Pressura doesn't have, and a grid of glyphs from
+   two fonts of different widths stops being a grid. */
+.font-ascii-ui {
+  font-family: var(--font-mono-plex), ui-monospace, "SFMono-Regular", monospace;
 }
 
 /**

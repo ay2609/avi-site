@@ -1,7 +1,7 @@
 import "./globals.css";
 import type { Metadata } from "next";
 
-import { mono, serif, text } from "@/lib/fonts";
+import { mono, monoPlex, serif, text } from "@/lib/fonts";
 import { PREPAINT } from "@/lib/theme/prepaint";
 
 const DESCRIPTION =
@@ -30,7 +30,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme="dark"
-      className={`${serif.variable} ${text.variable} ${mono.variable}`}
+      className={`${serif.variable} ${text.variable} ${mono.variable} ${monoPlex.variable}`}
       suppressHydrationWarning
     >
       <head>

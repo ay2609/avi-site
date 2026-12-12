@@ -99,7 +99,7 @@
 }
 .log-prose h3 {
   margin-top: 2em;
-  font-family: var(--font-mono), ui-monospace, "SFMono-Regular", monospace;
+  font-family: var(--font-mono), var(--font-mono-plex), ui-monospace, "SFMono-Regular", monospace;
   font-weight: 300;
   font-size: 11px;
   line-height: 1.6;
@@ -156,7 +156,7 @@
 
 .log-prose code,
 .log-prose pre {
-  font-family: var(--font-mono), ui-monospace, "SFMono-Regular", monospace;
+  font-family: var(--font-mono), var(--font-mono-plex), ui-monospace, "SFMono-Regular", monospace;
   font-weight: 300;
 }
 .log-prose code {
