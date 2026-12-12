@@ -574,9 +574,22 @@ const focusMode: Extension = ViewPlugin.fromClass(
       if (here.text.trim() === "" && here.number < doc.lines) here = doc.line(here.number + 1);
       let first = here.number;
       let last = here.number;
-      if (here.text.trim() !== "") {
+      // Inside a ``` block the whole block is lit, fences included, blank lines and all: it's one thing, not paragraphs.
+      const code = fencedCodeAt(view.state, selection.main.head);
+      if (code) {
+        first = doc.lineAt(code.from).number;
+        last = doc.lineAt(code.to).number;
+      } else if (here.text.trim() !== "") {
         while (first > 1 && doc.line(first - 1).text.trim() !== "") first--;
         while (last < doc.lines && doc.line(last + 1).text.trim() !== "") last++;
+        // A paragraph that runs into a code block (no blank line between) takes the whole block with it.
+        for (const at of [doc.line(first).from, doc.line(last).to]) {
+          const block = fencedCodeAt(view.state, at);
+          if (block) {
+            first = Math.min(first, doc.lineAt(block.from).number);
+            last = Math.max(last, doc.lineAt(block.to).number);
+          }
+        }
       }
       const dim = Decoration.line({ class: "cm-dim" });
       const b = new RangeSetBuilder<Decoration>();
@@ -592,6 +605,17 @@ const focusMode: Extension = ViewPlugin.fromClass(
   },
   { decorations: (v) => v.decorations },
 );
+
+/** The fenced code block (``` … ```) around `pos`, if there is one. */
+function fencedCodeAt(state: EditorState, pos: number): { from: number; to: number } | null {
+  const tree = ensureSyntaxTree(state, pos, 50) ?? syntaxTree(state);
+  for (const side of [1, -1] as const) {
+    for (let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(pos, side); node; node = node.parent) {
+      if (node.name === "FencedCode") return { from: node.from, to: node.to };
+    }
+  }
+  return null;
+}
 
 // --- Keys -------------------------------------------------------------------------------------------------------------
 
