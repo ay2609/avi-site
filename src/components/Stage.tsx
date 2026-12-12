@@ -18,7 +18,7 @@ import SoundBoard from "@/components/SoundBoard";
 import StageChrome from "@/components/StageChrome";
 import FractalArticle from "@/components/FractalArticle";
 import TeardownArticle from "@/components/TeardownArticle";
-import GlobeCanvas from "@/lib/three/GlobeCanvas";
+import GlobeCanvas from "@/lib/globe/GlobeCanvas";
 import OutboxArticle from "@/components/OutboxArticle";
 import CameraArticle from "@/components/CameraArticle";
 import { ATTRACTORS, FRACTALS } from "@/lib/fractals/chapters";
@@ -66,6 +66,7 @@ function Layer({
   covered = false,
   onOpen,
   onHover,
+  href,
   children,
 }: {
   id: ArticleId;
@@ -85,9 +86,11 @@ function Layer({
   onOpen: () => void;
   /** Pointer over the art on the page (the stage's backdrop previews in the slot). */
   onHover?: (on: boolean) => void;
+  /** The page of the link the layer covers: a ⌘ or middle click opens it in a new tab. */
+  href?: string;
   children: ReactNode;
 }) {
-  const click = useOpenOnClick(open ? undefined : onOpen);
+  const click = useOpenOnClick(open ? undefined : onOpen, href);
   const mirror = (on: boolean) => {
     const section = document.querySelector<HTMLElement>(`[data-article="${id}"]`);
     if (!section) return;
@@ -103,6 +106,7 @@ function Layer({
       className={`group invisible absolute ${staged ? "z-30" : "z-10"} ${open ? "" : "cursor-pointer"}`}
       onPointerDownCapture={click.onPointerDownCapture}
       onClick={click.onClick}
+      onAuxClick={click.onAuxClick}
       onPointerEnter={() => {
         mirror(true);
         onHover?.(true);
@@ -662,6 +666,7 @@ export default function Stage() {
         covered={landedId !== null && landedId !== "globe"}
         onOpen={() => open("globe")}
         onHover={(on) => hover("globe", on)}
+        href={ARTICLES.globe.route}
       >
         <GlobeCanvas />
       </Layer>

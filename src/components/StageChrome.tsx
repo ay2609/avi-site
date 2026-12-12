@@ -109,6 +109,17 @@ export default function StageChrome({
             bottom: 0,
           }}
         >
+          {/* Whose data the art is drawn from: in the band's bottom-left corner, under the line the words sit on,
+              a size smaller and quieter, one source a line (Dec 12, the globe's cables and towers). */}
+          {article.credit && (
+            <span className="absolute bottom-2.5 left-4 flex flex-col text-[8px] leading-[1.5] tracking-[0.14em] opacity-60">
+              {article.credit.split(" · ").map((c) => (
+                <span key={c} className="whitespace-nowrap">
+                  {c}
+                </span>
+              ))}
+            </span>
+          )}
           {/* With something set under the art, that says how it works instead. */}
           <span
             data-typed

@@ -14,16 +14,16 @@ import { BEND_KEY, THEME_KEY } from "./prepaint";
  * the root layout applies it before the first paint (prepaint.ts) — keep the
  * two in step.
  *
- * The globe throws it too, once it's open: it publishes
- * its bend — 0 perspective, 1 orthographic — here every frame, and crossing
- * FLIP_ON flips to light, crossing back under FLIP_OFF to dark (the gap keeps
- * it from flickering at the line). The other way round, the switch bends the
- * globe to match: flat for light, round for dark.
+ * The globe throws it too: it publishes its bend — 0 perspective, 1
+ * orthographic — here whenever it moves, and crossing FLIP up flips to light,
+ * crossing back under it to dark (Dec 12: one line, at halfway, where the
+ * globe's own colours cross; the globe settles to one side or the other, so it
+ * doesn't flicker there). The other way round, the switch bends the globe to
+ * match: flat for light, round for dark.
  */
 export type Theme = "dark" | "light";
 
-const FLIP_ON = 0.55;
-const FLIP_OFF = 0.45;
+const FLIP = 0.5;
 /** How long the flip's cross-fade takes, s (the CSS side is in globals.css). */
 export const FLIP_S = 0.3;
 
@@ -56,8 +56,8 @@ export function setBend(next: number): void {
   const prev = getBend();
   bend = next;
   sfx.bend(next); // hums while it moves
-  if (prev <= FLIP_ON && next > FLIP_ON) chooseTheme("light");
-  else if (prev >= FLIP_OFF && next < FLIP_OFF) chooseTheme("dark");
+  if (prev < FLIP && next >= FLIP) chooseTheme("light");
+  else if (prev >= FLIP && next < FLIP) chooseTheme("dark");
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -112,7 +112,7 @@ export function switchTheme(next: Theme): void {
 
 const bendRequests = new Set<(to: number) => void>();
 
-/** Bend the globe to a theme's end of the line (it eases there; see GlobeCanvas). */
+/** Bend the globe to a theme's end of the line (it eases there; see lib/globe/engine.ts). */
 function requestBend(to: Theme): void {
   const target = to === "light" ? 1 : 0;
   saveBend(target);

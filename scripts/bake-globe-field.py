@@ -22,6 +22,10 @@ This script collapses both maps into one small RGB texture:
 That takes the fragment shader from six texture fetches to one, and the
 payload from 80 MB to 0.87 MB (2048) or 3.2 MB (4096).
 
+Dec 12: the globe itself now draws from public/globe/relief-*.webp (baked in
+the lab); the 2048 field stays for the live favicon and the OG art, so only
+that one is baked now.
+
 The source maps were removed from public/ once baked; recover them from git
 history (they are present up to commit 7b8cce6) if you need to re-run this.
 
@@ -39,7 +43,7 @@ Image.MAX_IMAGE_PIXELS = None
 
 STEP = 0.0012          # must match the shader's original stepUv
 W_CENTER, W_NEIGHBOR = 0.48, 0.13   # must match its 5-tap weights
-RESOLUTIONS = (2048, 4096)
+RESOLUTIONS = (2048,)
 OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "public")
 
 

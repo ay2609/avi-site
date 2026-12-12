@@ -43,7 +43,7 @@ The code is formatted by hand (there's no Prettier config), so match what's arou
 
 - `src/components/Newspaper.tsx`: the front page — masthead, articles, contact and footer.
 - `src/components/Stage.tsx`, `StageChrome.tsx` and `src/lib/stage/`: opening and closing articles — the article registry and routes, the GSAP transitions, click-to-open, and the one-scroll-one-chapter gesture.
-- `src/lib/three/GlobeCanvas.tsx`, `src/lib/shaders/globe/` and `src/lib/three/network/`: the globe's contour shader, perspective-to-orthographic camera and mesh network.
+- `src/lib/globe/` and `public/globe/`: the globe, in raw WebGL2 — the engraved relief, the cell towers and the network of cities, its perspective-to-flat camera, and its data.
 - `src/components/Backdrop.tsx`: the faint ASCII field behind the open globe.
 - `src/components/TeardownArticle.tsx` and `src/lib/teardown/`: a board taken apart in chapters — the engine, the parts decoder and the device type the watch and the player share.
 - `src/lib/watch/`: the watch's five chapters, and a re-creation of the watch face my firmware draws.

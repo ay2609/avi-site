@@ -15,6 +15,8 @@ export interface Article {
   controls: string;
   /** The same, for a touch screen, short enough for a phone's band. */
   touch: string;
+  /** Bottom band, left, very small: whose data the art is drawn from. */
+  credit?: string;
   /** A near-invisible animated ASCII field behind the whole stage. */
   backdrop?: AsciiFieldId;
   /** `<title>` when open. */
@@ -36,8 +38,9 @@ export const ARTICLES: Record<ArticleId, Article> = {
     id: "globe",
     route: "/globe",
     aspect: 1,
-    controls: "Drag to orbit · Scroll to bend; past halfway, paper · Space to pause",
-    touch: "Drag to orbit",
+    controls: "Scroll",
+    touch: "Drag to turn · Pinch to zoom",
+    credit: "Cables: TeleGeography, CC BY-SA · Towers: OpenCelliD, CC BY-SA 4.0",
     backdrop: "crate",
     title: "Globe — Avi Yadava",
     scales: true,

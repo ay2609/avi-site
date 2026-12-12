@@ -106,7 +106,7 @@ const INK = [0.039, 0.039, 0.043];
 const BONE = [0.902, 0.894, 0.875];
 const PAPER = [0.945, 0.937, 0.918];
 const PRESS = [0.09, 0.09, 0.102];
-/** The globe's hub violet, and on paper the deeper violet its shader turns it (see PopulationNetworkLayer). */
+/** The globe's hub violet, and on paper the deeper violet its shader turns it (see lib/globe/net.ts). */
 const VIOLET = [0.89, 0.42, 1.0];
 const VIOLET_PAPER = [0.55, 0.16, 0.66];
 
