@@ -20,6 +20,7 @@ import {
 } from "./auth";
 import * as backup from "./backup";
 import * as drafts from "./drafts";
+import * as guestbook from "../guestbook";
 import { HttpError, fail, json, type Ctx, type Env } from "./http";
 import * as media from "./media";
 import * as pics from "./pics";
@@ -55,6 +56,7 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/visitors$/, visitors.list],
   ["GET", /^\/visitors\/([^/]+)$/, visitors.get],
   ["DELETE", /^\/visitors\/([^/]+)$/, visitors.remove],
+  ["DELETE", /^\/guestbook\/([^/]+)$/, guestbook.remove],
   ["GET", /^\/export$/, backup.dump],
   ["GET", /^\/backup$/, backup.dump],
   ["GET", /^\/backup\/media\/([^/]+)$/, backup.backupMedia],

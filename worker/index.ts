@@ -4,11 +4,12 @@
  * site's address (Oct 28); the old address and the www names send every
  * request there for good, path and query kept. Everything else — the
  * canonical host, workers.dev, a local `wrangler dev` — is served as-is, except
- * /api/log/*, the log's editor API (worker/log/), and /log* and /pics*, the public log and the picture diary made
- * from its database (worker/site/), and /api/v and /visitors, the visitor readings and their dashboard
- * (worker/visitors/), which answer here instead.
+ * /api/log/*, the log's editor API (worker/log/), /api/guestbook, the globe's guestbook (worker/guestbook/), and
+ * /log* and /pics*, the public log and the picture diary made from its database (worker/site/), and /api/v and
+ * /visitors, the visitor readings and their dashboard (worker/visitors/), which answer here instead.
  */
 
+import { handleGuestbook } from "./guestbook";
 import { handleLog } from "./log";
 import type { Env } from "./log/http";
 import { handleSite, isLogPath } from "./site";
@@ -30,6 +31,7 @@ const worker = {
     }
     if (url.pathname === "/api/log" || url.pathname.startsWith("/api/log/")) return handleLog(request, env);
     if (isVisitorsPath(url.pathname)) return handleVisitors(request, env);
+    if (url.pathname === "/api/guestbook") return handleGuestbook(request, env);
     if (isLogPath(url.pathname) || isPicsPath(url.pathname)) return handleSite(request, env, ctx);
     return env.ASSETS.fetch(request);
   },

@@ -475,3 +475,55 @@ void main() {
   float a = vA * cov;
   frag = vec4(ink(uColor[0], uColor[1]) * a, a);
 }`;
+
+// ---- The guestbook's marks: one gl.POINTS draw, a small × where each signature was made ------------------------
+
+export const MARK_VS = overlayVertex + `
+in vec4 aM; // lat, lon (degrees), whose (1 the reader's own), born (s on uM.x's clock)
+in vec2 aO; // its turn's offset from the place (CSS px, y down)
+uniform vec4 uM; // clock (s), the index being looked at, arm (CSS px), alpha
+flat out vec4 vInfo; // whose, looked at, age (s), 0
+out float vVis;
+flat out float vSize;
+void main() {
+  float lat = aM.x * 0.017453292519943295, lon = aM.y * 0.017453292519943295, cl = cos(lat);
+  vec3 dir = vec3(cl * cos(lon), sin(lat), -cl * sin(lon));
+  float vis;
+  vec4 c = auraProject(dir, 0.0, vis);
+  vVis = vis * limbFade(dir, c, vec2(0.04, 0.3)) * uM.w;
+  c.xy += vec2(aO.x, -aO.y) * uTheme.z * 2.0 * uViewport.zw * c.w;
+  float hot = abs(float(gl_VertexID) - uM.y) < 0.5 ? 1.0 : 0.0, age = uM.x - aM.w;
+  // the sprite holds the dot alone, or the ring going out from it too while it is still wet
+  float half_ = hot > 0.5 || age < 2.0 ? uM.z + 12.0 : uM.z + 2.5;
+  vInfo = vec4(aM.z, hot, age, 0.0);
+  vSize = 2.0 * half_ * uTheme.z;
+  gl_PointSize = vSize;
+  gl_Position = vVis < 0.003 ? vec4(2.0, 2.0, 2.0, 1.0) : c;
+}`;
+
+export const MARK_FS = overlayFragment + `
+uniform vec3 uColor[6]; // ink dark/paper, violet dark/paper, bg dark/paper
+uniform vec4 uM;
+flat in vec4 vInfo;
+in float vVis;
+flat in float vSize;
+out vec4 frag;
+void main() {
+  float pr = uTheme.z;
+  vec2 p = (gl_PointCoord - 0.5) * vSize / pr;                // CSS px from the centre
+  float r = length(p), hot = vInfo.y, age = vInfo.z;
+  // a dot, a little larger while it is read out; it grows in over the first third of a second
+  float rad = (hot > 0.5 ? 3.4 : 2.4) * clamp(age / 0.3, 0.0, 1.0);
+  float dot_ = clamp((rad - r) * pr + 0.5, 0.0, 1.0);
+  vec3 inkC = ink(uColor[0], uColor[1]), bg = ink(uColor[4], uColor[5]);
+  // a knockout round it, so the dot reads off the engraving's lines
+  float knock = clamp((rad + 1.6 - r) * pr + 0.5, 0.0, 1.0) * 0.8 * step(0.0, age);
+  // and a ring goes out from a new one, once
+  float t = (age - 0.25) / 1.5, ring = 0.0;
+  if (t > 0.0 && t < 1.0) ring = lineMask(abs(r - (rad + 1.0 + t * 10.0)) * pr, 0.5 * hairPx()) * (1.0 - t) * (1.0 - t);
+  vec3 c = inkC * dot_ + bg * knock * (1.0 - dot_);
+  float a = dot_ + knock * (1.0 - dot_);
+  c += inkC * ring * (1.0 - a);
+  a += ring * (1.0 - a);
+  frag = vec4(c, a) * vVis;
+}`;

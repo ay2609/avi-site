@@ -7,7 +7,9 @@
  * turns under a drag and is otherwise a link, so the wheel stays the page's and only the biggest dozen cities are
  * marked. Open (/globe, the stage) the wheel shifts the projection, round (dark) to flat (paper), and the theme
  * flips with it at halfway; pinch, ctrl + wheel or + − 0 zoom; a double-click steps in; cities carry labels and a
- * hover (or a tap) tells how far a city is from College Park in light-in-fibre milliseconds.
+ * hover (or a tap) tells how far a city is from College Park in light-in-fibre milliseconds. Open, it is also the
+ * guestbook, and the globe is all there is of it: a click on it sets a mark and a line is typed there; each
+ * signature is a dot (marks.ts), and they read themselves out one at a time as the globe turns, each in a waypoint's box.
  *
  * It draws only when something moves: 30 frames a second while packets run, none when motion is reduced, off
  * screen, under another article or in a hidden tab.
@@ -16,6 +18,18 @@ import { LABEL } from "@/components/furniture";
 import { getBend, getTheme, onBendRequest, onTheme, saveBend, setBend } from "@/lib/theme/light";
 
 import { createControls } from "./controls";
+import {
+  getGuestbook,
+  isOwner,
+  loadGuestbook,
+  lookAt,
+  onGuestbook,
+  removeSignature,
+  signGuestbook,
+  turnOffset,
+  type Signature,
+} from "./guestbook";
+import { createMarks } from "./marks";
 import { RAD, km } from "./math";
 import { FIBRE_KMS, createNet, type Net, type NetData } from "./net";
 import { createStage } from "./stage";
@@ -88,6 +102,170 @@ function makeLabel(parent: HTMLElement, kind: "city" | "violet" | "caption") {
   return L;
 }
 
+const REACH = 22; // how far the waypoint's line runs from its dot, each way, CSS px
+
+/**
+ * A waypoint, as a game has them: a hairline out from the dot on the globe to a filled box that holds the words. The
+ * box stands up and to the right of the dot, or wherever there is room for it.
+ */
+function makeTag(parent: HTMLElement, box: HTMLElement) {
+  const e = document.createElement("div"), lead = document.createElement("div");
+  e.className = "pointer-events-none absolute left-0 top-0 opacity-0 transition-opacity duration-300 motion-reduce:transition-none";
+  lead.className = "absolute left-0 top-0 h-px origin-left bg-bone";
+  lead.style.width = `${(REACH * Math.SQRT2).toFixed(1)}px`;
+  box.classList.add("absolute", "bg-bone", "text-ink");
+  e.append(lead, box);
+  parent.appendChild(e);
+  let at = "", side = "";
+  return {
+    e,
+    /** The dot's place on the screen, and the box's size: the tag follows the dot and keeps inside the frame. */
+    place(px: number, py: number, w: number, h: number, boxW: number, boxH: number) {
+      const right = px + REACH + w <= boxW - 4 || px - REACH - w < 4, up = py - REACH - h >= 4 || py + REACH + h > boxH - 4;
+      const to = `${Math.round(px)}px ${Math.round(py)}px`, now = `${right}${up}`;
+      if (to !== at) e.style.translate = at = to;
+      if (now === side) return;
+      side = now;
+      lead.style.rotate = `${right ? (up ? -45 : 45) : up ? -135 : 135}deg`;
+      box.style.left = right ? `${REACH}px` : "";
+      box.style.right = right ? "" : `${REACH}px`;
+      box.style.bottom = up ? `${REACH}px` : "";
+      box.style.top = up ? "" : `${REACH}px`;
+    },
+  };
+}
+
+const SMALL = "font-mono-ui text-[10px] uppercase tracking-[0.18em] leading-[1.5]";
+
+/** A signature read out at its mark: the line, and under it, small, who left it. */
+function makeNote(parent: HTMLElement) {
+  const box = document.createElement("div"), line = document.createElement("div"), by = document.createElement("div");
+  box.className = "w-max max-w-[min(240px,62vw)] px-2.5 py-2";
+  line.className = "font-text-ui text-[15px] leading-[1.3] [overflow-wrap:anywhere]";
+  by.className = `${SMALL} mt-1.5 opacity-60`;
+  box.append(line, by);
+  const tag = makeTag(parent, box);
+  let shown = false, w = 0, h = 0;
+  return {
+    set(text: string, name: string) {
+      line.textContent = text;
+      by.textContent = name;
+      by.style.display = name ? "" : "none";
+      w = 0;
+    },
+    /** Fades in at its mark and follows it; off, it fades where it stood. */
+    place(px: number, py: number, on: boolean, boxW: number, boxH: number) {
+      if (on !== shown) tag.e.style.opacity = (shown = on) ? "1" : "0";
+      if (!on) return;
+      if (!w) {
+        w = box.offsetWidth;
+        h = box.offsetHeight;
+      }
+      tag.place(px, py, w, h, boxW, boxH);
+    },
+    hide() {
+      if (shown) tag.e.style.opacity = "0";
+      shown = false;
+    },
+  };
+}
+
+const MAX_NAME = 40, MAX_LINE = 140, FIELD_W = 220;
+
+/**
+ * The guestbook's one field, in the waypoint's box at the mark just set: a line, Enter, then a name (or Enter again for none), and it
+ * is signed. Backspace on an empty name goes back to the line; Esc, or leaving it empty, takes the mark away. Its
+ * keys stay its own (the stage closes on Esc, the page listens for typed words). A hidden twin catches robots.
+ */
+function makeField(parent: HTMLElement, on: { sign: (line: string, name: string, trap: string) => void; cancel: () => void }) {
+  const box = document.createElement("div");
+  box.className = "px-2.5 py-2";
+  box.style.width = `${FIELD_W}px`;
+  const input = document.createElement("input"), trap = document.createElement("input"), says = document.createElement("div");
+  input.className = "pointer-events-auto block w-full border-0 bg-transparent p-0 font-text-ui text-[16px] leading-[1.3] " +
+    "text-ink caret-ink outline-none placeholder:text-ink placeholder:opacity-45";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  trap.name = "website";
+  trap.tabIndex = -1;
+  trap.autocomplete = "off";
+  trap.className = "hidden";
+  trap.setAttribute("aria-hidden", "true");
+  says.className = `${SMALL} mt-1.5 empty:hidden`;
+  says.setAttribute("role", "status");
+  box.append(input, trap, says);
+  const tag = makeTag(parent, box), e = tag.e;
+  e.classList.remove("transition-opacity", "duration-300");
+  e.classList.add("hidden");
+  let open = false, busy = false, step = 0, line = "";
+  function to(n: number, value: string) {
+    step = n;
+    input.value = value;
+    input.maxLength = n ? MAX_NAME : MAX_LINE;
+    input.placeholder = n ? "Your name, or just Enter" : "Leave a line";
+    input.setAttribute("aria-label", n ? "Your name, if you like" : "Leave a line on the globe");
+    input.enterKeyHint = n ? "done" : "next";
+  }
+  input.addEventListener("keydown", (ev) => {
+    ev.stopPropagation();
+    if (ev.key === "Escape") return on.cancel();
+    if (busy || ev.isComposing) return;
+    if (ev.key === "Backspace" && step && !input.value) {
+      ev.preventDefault();
+      to(0, line);
+    } else if (ev.key === "Enter") {
+      ev.preventDefault();
+      const v = input.value.trim();
+      says.textContent = "";
+      if (!step) {
+        if (!v) return;
+        line = v;
+        to(1, "");
+      } else {
+        busy = input.readOnly = true;
+        on.sign(line, v, trap.value);
+      }
+    }
+  });
+  for (const type of ["keyup", "keypress"]) input.addEventListener(type, (ev) => ev.stopPropagation());
+  input.addEventListener("blur", () => {
+    if (open && !busy && !step && !input.value.trim()) on.cancel();
+  });
+  return {
+    get open() { return open; },
+    get empty() { return !step && !input.value.trim(); },
+    /** At a new mark, or moved with what was typed when the mark is moved. */
+    show() {
+      if (!open) {
+        open = true;
+        busy = input.readOnly = false;
+        line = says.textContent = "";
+        to(0, "");
+        e.classList.remove("hidden");
+      }
+      input.focus({ preventScroll: true });
+    },
+    /** Turned away: back to the line, with the reason under it. */
+    fail(why: string) {
+      busy = input.readOnly = false;
+      to(0, line);
+      says.textContent = why;
+      input.focus({ preventScroll: true });
+    },
+    place(px: number, py: number, on: boolean, boxW: number, boxH: number) {
+      e.style.opacity = on ? "1" : "0";
+      input.style.pointerEvents = on ? "" : "none";
+      if (on) tag.place(px, py, FIELD_W, box.offsetHeight, boxW, boxH);
+    },
+    hide() {
+      if (!open) return;
+      open = false;
+      e.classList.add("hidden");
+      input.blur();
+    },
+  };
+}
+
 export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
   const live = opts.live ?? true;
   const canvas = document.createElement("canvas");
@@ -108,11 +286,14 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
   stage.add(surface);
   stage.add({ draw: () => towers?.draw() });
   stage.add({ draw: () => net?.draw() });
+  const marks = createMarks(stage);
+  stage.add(marks);
   const running = () => live && !stage.reduced;
   const cityL = Array.from({ length: 6 }, () => makeLabel(over, "city"));
   const cpL = makeLabel(over, "violet"), youL = makeLabel(over, "violet"), capL = makeLabel(over, "caption");
   cpL.text("College Park");
   const all: Label[] = [...cityL, cpL, youL, capL];
+  const note = makeNote(over);
 
   // ---- the reader, from the time zone: tz.json maps a zone to its lat, lon ----
   const reader = { known: false, lat: NaN, lon: NaN, city: "" };
@@ -190,6 +371,12 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
     canvas.style.touchAction = open ? "none" : "pan-y";
     if (net) net.st.tile = !open;
     if (towers) towers.st.tile = !open;
+    marks.st.tile = !open;
+    if (open) loadGuestbook();
+    else {
+      compose(null);
+      lookAt(null);
+    }
     if (open) {
       if (surface.width < 2048) surface.load(`${DATA}/relief-2048.webp`).catch(() => {});
     } else {
@@ -231,9 +418,12 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
       e.preventDefault();
       spin.paused = !spin.paused;
     }
+    else if (e.key === "ArrowRight" || e.key === "ArrowDown") cycle(1, e);
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") cycle(-1, e);
   }
   function onDblClick(e: MouseEvent) {
     if (!S.stage) return;
+    if (field.empty) compose(null); // the first click of the two set a mark: not meant
     if (e.shiftKey) return zoomTo(1);
     const r = canvas.getBoundingClientRect();
     const p = cam.pick(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
@@ -425,12 +615,27 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
       put(capL, pt.x, pt.y, pt.visible, 1, "a");
     } else capL.hide();
   }
-  function hoverAt(x: number, y: number) {
-    if (!net) return;
-    const nodes = net.data.nodes, n = nodes.length;
+  /** The signature whose mark is under a point (within 14 px), or -1. */
+  function markAt(x: number, y: number) {
     let best = -1, bd = 14 * 14;
     centreDir();
-    for (let i = 0; i <= n; i++) {
+    for (let i = 0; i < book.entries.length; i++) {
+      const e = book.entries[i];
+      if (facingOf(e.lat, e.lon) < 0.15 || !cam.project(e.lat, e.lon, 0, pt).visible) continue;
+      turnOffset(e.turn, off);
+      const d = (pt.x + off.x - x) ** 2 + (pt.y + off.y - y) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+  function hoverAt(x: number, y: number, tap = false) {
+    const nodes = net ? net.data.nodes : [], n = nodes.length;
+    let best = -1, bd = 14 * 14;
+    centreDir();
+    for (let i = 0; net && i <= n; i++) {
       if (i === n && !reader.known) break;
       const lat = i === n ? reader.lat : nodes[i][0], lon = i === n ? reader.lon : nodes[i][1];
       if (facingOf(lat, lon) < 0.15 || !cam.project(lat, lon, 0, pt).visible) continue;
@@ -440,7 +645,14 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
         best = i;
       }
     }
-    if (best === net.st.hover) return;
+    // A signature under the pointer is read out, before any city (a tap on one is the click's to read).
+    const mark = tap ? -1 : markAt(x, y);
+    if (mark >= 0) {
+      net?.setHover(-1);
+      return lookAt(book.entries[mark].id);
+    }
+    if (!tap && book.active && book.active !== hold.id) lookAt(null);
+    if (!net || best === net.st.hover) return;
     if (best >= 0) {
       const isYou = best === n, lat = isYou ? reader.lat : nodes[best][0], lon = isYou ? reader.lon : nodes[best][1];
       const name = isYou ? `You · ${reader.city}` : net.data.names[best];
@@ -449,19 +661,29 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
     }
     net.setHover(best);
   }
-  const local = (e: PointerEvent) => {
+  const local = (e: MouseEvent) => {
     const r = canvas.getBoundingClientRect();
     // The layer may fly scaled: CSS px of the canvas's own box.
     return [((e.clientX - r.left) / r.width) * cam.width, ((e.clientY - r.top) / r.height) * cam.height];
   };
+  // A click is down and up in one place, soon: anything else is a drag. `tap` carries it from the pointer to the
+  // click event, where focus can be given to the field (a touch's own mouse events would take it back).
+  const tap = { ok: false, touch: false, t: 0, press: 0 };
   function onDown(e: PointerEvent) {
     down = { x: e.clientX, y: e.clientY, tile: !S.stage, moved: false };
+    tap.t = performance.now();
+    tap.ok = false;
+    clearTimeout(tap.press);
+    if (S.stage && e.pointerType !== "mouse") { // the owner's long press on a mark takes it off
+      const [x, y] = local(e), m = markAt(x, y);
+      if (m >= 0) tap.press = window.setTimeout(() => takeOff(book.entries[m]), 700);
+    }
   }
   function onUp(e: PointerEvent) {
-    if (S.stage && down && e.pointerType !== "mouse" && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) {
-      const [x, y] = local(e);
-      hoverAt(x, y); // a tap shows the caption
-    }
+    clearTimeout(tap.press);
+    tap.ok = !!down && e.type === "pointerup" && e.button === 0 && performance.now() - tap.t < 500 &&
+      Math.hypot(e.clientX - down.x, e.clientY - down.y) < (e.pointerType === "mouse" ? 4 : 8);
+    tap.touch = e.pointerType !== "mouse";
     down = null;
     seen.lat = NaN; // pick the labels again where the drag left the globe
     stage.requestFrame();
@@ -469,19 +691,191 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
   /** Where a resting mouse is over the open globe (canvas CSS px): the turn carries cities under it. */
   let pointer: [number, number] | null = null;
   function onMove(e: PointerEvent) {
-    if (down && !down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 8) down.moved = true;
-    if (e.pointerType !== "mouse" || !S.stage) return;
-    if (e.buttons) {
-      pointer = null;
-      return net?.setHover(-1);
+    if (down && !down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 8) {
+      down.moved = true;
+      clearTimeout(tap.press);
     }
+    if (e.pointerType !== "mouse" || !S.stage) return;
+    if (e.buttons) return unhover();
     pointer = local(e) as [number, number];
     hoverAt(pointer[0], pointer[1]);
   }
-  const onLeave = () => {
+  const unhover = () => {
     pointer = null;
     net?.setHover(-1);
+    if (book.active && book.active !== hold.id) lookAt(null);
   };
+  const onLeave = unhover;
+  /** The click: on a mark it reads it (Alt + click is the owner's way to take it off); on the globe it sets one. */
+  function onClick(e: MouseEvent) {
+    if (!S.stage || !tap.ok) return;
+    tap.ok = false;
+    const [x, y] = local(e), m = markAt(x, y);
+    if (m >= 0) {
+      compose(null);
+      if (e.altKey) return void takeOff(book.entries[m]);
+      net?.setHover(-1);
+      return lookAt(book.entries[m].id);
+    }
+    if (tap.touch) {
+      // A tap away from a mark being read puts it away; a tap on a city names it, as before.
+      const was = book.active;
+      lookAt(null);
+      hoverAt(x, y, true);
+      if (was || (net && net.st.hover >= 0)) return compose(null);
+    }
+    if (book.status !== "ready" || stage.blend !== stage.blendTarget) return;
+    const r = canvas.getBoundingClientRect();
+    const p = cam.pick(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+    compose(p);
+  }
+  async function takeOff(e: Signature | undefined) {
+    if (!e || !(await isOwner()) || !window.confirm(`Take “${e.line}” off the globe?`)) return;
+    await removeSignature(e.id);
+  }
+
+  // ---- the guestbook: its marks, the mark being set, and the one read out (pointed at, or in its turn) ----
+  let book = getGuestbook();
+  let pending: Signature | null = null, pendings = 0;
+  const hold = { id: null as string | null, timer: 0 }; // the one just signed stays read for a while
+  const off = { x: 0, y: 0 };
+  const setMarks = () => marks.set(pending ? [...book.entries, pending] : book.entries, pending?.id ?? null);
+  /** Set the mark being signed at a spot (moving it keeps what was typed), or take it away. */
+  function compose(p: { lat: number; lon: number } | null) {
+    if (!p && !pending) return;
+    pending = p && { id: `pending:${pendings++}`, name: "", line: "", lat: p.lat, lon: p.lon, at: 0, mine: true, turn: 0 };
+    setMarks();
+    if (pending) {
+      net?.setHover(-1);
+      lookAt(null);
+      field.show();
+    } else field.hide();
+    stage.requestFrame();
+  }
+  const field = makeField(host, {
+    cancel: () => compose(null),
+    async sign(line, name, trap) {
+      const p = pending;
+      if (!p) return;
+      const why = await signGuestbook(line, name, p.lat, p.lon, trap);
+      if (pending !== p) return;
+      if (why) return field.fail(why);
+      compose(null);
+      // Read back at its mark for a while, then the globe turns on.
+      hold.id = getGuestbook().active;
+      clearTimeout(hold.timer);
+      hold.timer = window.setTimeout(() => {
+        if (getGuestbook().active === hold.id) lookAt(null);
+        hold.id = null;
+      }, 6000);
+    },
+  });
+  function readBook() {
+    const next = getGuestbook(), was = book;
+    book = next;
+    if (next.entries !== was.entries) setMarks();
+    if (next.active) net?.setHover(-1);
+    stage.requestFrame();
+  }
+  const offBook = onGuestbook(readBook);
+  if (book.entries.length) setMarks();
+
+  // As the globe turns, the marks read themselves out: one at a time, the one nearest the middle that hasn't been
+  // read lately, for a few seconds or until it turns away. A mark pointed at is read instead; none while one is set.
+  const READ_MS = 4200, REST_MS = 700, AGAIN_MS = 25000;
+  const auto = { id: null as string | null, since: 0, rest: 0 }, readAt = new Map<string, number>();
+  let noted = "";
+  function inTurn(now: number) {
+    if (book.active || pending || !running() || !S.stage) {
+      auto.id = null;
+      return;
+    }
+    const cur = auto.id ? book.entries.find((e) => e.id === auto.id) : undefined;
+    if (cur && facingOf(cur.lat, cur.lon) > 0.3 && now - auto.since < READ_MS) return;
+    if (auto.id) {
+      auto.id = null;
+      auto.rest = now + REST_MS;
+    }
+    if (now < auto.rest) return;
+    let best: Signature | null = null, bf = 0.7;
+    for (const e of book.entries) {
+      const f = facingOf(e.lat, e.lon);
+      if (f < bf || now - (readAt.get(e.id) ?? -1e9) < AGAIN_MS || !cam.project(e.lat, e.lon, 0, pt).visible) continue;
+      if (pt.x < 40 || pt.x > cam.width - 40 || pt.y < 50 || pt.y > cam.height - 30) continue;
+      bf = f;
+      best = e;
+    }
+    if (!best) return;
+    auto.id = best.id;
+    auto.since = now;
+    readAt.set(best.id, now);
+  }
+  function placeNote(now: number) {
+    centreDir();
+    inTurn(now);
+    const id = book.active ?? auto.id, i = id ? book.entries.findIndex((e) => e.id === id) : -1, e = book.entries[i];
+    marks.st.hover = i;
+    if (pending) {
+      cam.project(pending.lat, pending.lon, 0, pt);
+      field.place(pt.x, pt.y, pt.visible && facingOf(pending.lat, pending.lon) > 0.15, cam.width, cam.height);
+    }
+    if (!e || !S.stage || stage.blend !== stage.blendTarget) return note.hide();
+    if (e.id !== noted) {
+      noted = e.id;
+      note.set(e.line, e.name);
+    }
+    cam.project(e.lat, e.lon, 0, pt);
+    turnOffset(e.turn, off);
+    note.place(pt.x + off.x, pt.y + off.y, pt.visible && facingOf(e.lat, e.lon) > 0.2, cam.width, cam.height);
+  }
+
+  // The arrow keys go round the marks, eastward with → or ↓ and westward with ← or ↑: the globe turns to bring the
+  // next one to the middle and it is read there for a while, as one just signed is. From none, the nearest that way.
+  const fly = { on: false, t: 0, ms: 0, lat0: 0, lon0: 0, dlat: 0, dlon: 0 };
+  const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180; // degrees, to −180…180
+  function cycle(step: 1 | -1, ev: KeyboardEvent) {
+    if (pending || !book.entries.length) return;
+    ev.preventDefault();
+    const ring = [...book.entries].sort((p, q) => p.lon - q.lon || p.lat - q.lat || (p.id < q.id ? -1 : 1));
+    const at = ring.findIndex((e) => e.id === (book.active ?? auto.id));
+    let next = ring[(at + step + ring.length) % ring.length];
+    if (at < 0) { // none being read: the first one east (or west) of the middle
+      let bd = Infinity;
+      for (const e of ring) {
+        const d = (wrap((e.lon - cam.lon / RAD) * step) + 360) % 360;
+        if (d < bd) {
+          bd = d;
+          next = e;
+        }
+      }
+    }
+    fly.lat0 = cam.lat;
+    fly.lon0 = cam.lon;
+    fly.dlat = Math.max(-cam.latLimit, Math.min(cam.latLimit, next.lat * RAD)) - cam.lat;
+    fly.dlon = wrap(next.lon - cam.lon / RAD) * RAD;
+    fly.ms = 450 + 550 * Math.min(1, Math.hypot(fly.dlat, fly.dlon * Math.cos(cam.lat + fly.dlat / 2)) / Math.PI);
+    fly.t = performance.now();
+    fly.on = true;
+    net?.setHover(-1);
+    readAt.set(next.id, fly.t + fly.ms);
+    lookAt(next.id);
+    hold.id = next.id;
+    clearTimeout(hold.timer);
+    hold.timer = window.setTimeout(() => {
+      if (getGuestbook().active === hold.id) lookAt(null);
+      hold.id = null;
+    }, fly.ms + 6000);
+    stage.requestFrame();
+  }
+  function flyOn(now: number) {
+    if (!fly.on) return;
+    if (down || controls.dragging || !S.stage) return void (fly.on = false); // a hand on the globe takes it over
+    const t = running() ? Math.min(1, (now - fly.t) / fly.ms) : 1, k = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+    cam.lat = fly.lat0 + fly.dlat * k;
+    cam.lon = fly.lon0 + fly.dlon * k;
+    if (t >= 1) fly.on = false;
+    else stage.requestFrame(); // every frame while it turns, not the packets' 30 a second
+  }
 
   S.stage = !isOpen(); // so that setMode applies the first mode in full
   setMode();
@@ -493,6 +887,7 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
   canvas.addEventListener("pointercancel", onUp);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerleave", onLeave);
+  canvas.addEventListener("click", onClick);
   addEventListener("keydown", onKey);
 
   // ---- the driver: 30 fps while packets run, nothing while calm ----
@@ -521,17 +916,20 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
     // the turn for the whole opening, Dec 13); on the stage a press catches the globe at once.
     const grabbed = down ? !down.tile || down.moved : controls.dragging;
     const dts = Math.min(0.1, Math.max(0, (frame.now - S.lastFrame) / 1000));
-    if (spin.paused || grabbed) {
+    // It also waits while a mark is being set, and under a signature pointed at; one read in its turn rides along.
+    if (spin.paused || grabbed || pending || book.active) {
       spin.v = 0;
       spin.held = frame.now;
     } else if (running() && frame.now - spin.held > SPIN_RESUME_MS) {
       spin.v += (SPIN - spin.v) * Math.min(1, dts * 0.6);
       cam.lon -= spin.v * dts;
       if (!S.stage) pointer = null;
-      else if (pointer && spin.v) hoverAt(pointer[0], pointer[1]);
+      else if (pointer && spin.v) hoverAt(pointer[0], pointer[1], true); // cities only: a mark would stop it
     }
+    flyOn(frame.now);
     tieTheme();
     placeLabels();
+    placeNote(frame.now);
     S.lastFrame = frame.now;
     if (running() && net && !S.timer) S.timer = window.setTimeout(tick, Math.max(0, S.lastFrame + 26 - performance.now()));
   });
@@ -542,6 +940,7 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
     get stats() { return stage.stats; },
     get net() { return net; },
     get towers() { return towers; },
+    get marks() { return marks; },
     get mode() { return S.stage ? "stage" : "tile"; },
     get dragging() { return controls.dragging; },
     dispose() {
@@ -552,6 +951,9 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
       offBend();
       offTheme();
       offFrame();
+      offBook();
+      clearTimeout(hold.timer);
+      clearTimeout(tap.press);
       controls.dispose();
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("dblclick", onDblClick);
@@ -560,6 +962,7 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
       canvas.removeEventListener("pointercancel", onUp);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
+      canvas.removeEventListener("click", onClick);
       removeEventListener("keydown", onKey);
       net?.dispose();
       towers?.dispose();

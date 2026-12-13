@@ -1,0 +1,128 @@
+/**
+ * The globe's guestbook, at /api/guestbook (the Worker hands these requests here before the static assets). Anyone
+ * may read it and anyone may sign it: one line, and a name if they like, which become a mark on the globe at the
+ * spot the visitor clicked. The spot is theirs to choose, kept to a tenth of a degree; nothing about where the
+ * request came from is stored.
+ *
+ * Signing is kept honest by small things: the Origin check, short limits, no links, a few words refused, a hidden
+ * field only a robot fills, and two throttles (one per address, hashed, and one for everyone). The owner takes a
+ * signature off through the log's API (DELETE /api/log/guestbook/<id>, with the log's session; see `remove`).
+ */
+
+import { checkOrigin, countAttempt, hex, sha256 } from "../log/auth";
+import { HttpError, ID_RE, empty, fail, json, newId, readJson, type Ctx, type D1, type Env } from "../log/http";
+
+const MAX_NAME = 40, MAX_LINE = 140;
+const MAX_LIST = 400; // the newest; the globe would be all marks past that
+const MAX_BODY = 4 * 1024;
+const PER_VISITOR = 3, VISITOR_WINDOW_MS = 24 * 60 * 60 * 1000;
+const PER_EVERYONE = 40, EVERYONE_WINDOW_MS = 60 * 60 * 1000;
+
+type Row = { id: string; name: string; line: string; lat: number; lon: number; created: number };
+
+const GUARD: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "cross-origin-resource-policy": "same-origin",
+};
+
+/** Control, zero-width and direction characters: a line is one line of plain words. */
+const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g;
+/** Anything that reads as an address to visit. */
+const LINK = /(https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(com|net|org|io|co|ru|cn|xyz|top|info|biz|shop|site|online|app|dev|ly|me|gg|link|click)\b)/i;
+/** A few words nobody signs a guestbook with. Not a filter to be proud of; the owner's Remove is the real one. */
+const UNKIND = /\b(n[i1]gg(er|a)s?|f[a4]gg?(ot)?s?|k[i1]kes?|ch[i1]nks?|sp[i1]cs?|tr[a4]nn(y|ies)|r[e3]t[a4]rd(ed|s)?|r[a4]p(e|ist)s?|kys)\b/i;
+
+/** A name or a line as it will be kept: NFC, one run of spaces between words, nothing unseen, within `max`. */
+function words(value: unknown, max: number, optional = false): string {
+  if (optional && value == null) return "";
+  if (typeof value !== "string") throw fail(400, "bad-entry");
+  const text = value
+    .normalize("NFC")
+    .replace(UNSEEN, " ")
+    .replace(/(\p{M}{2})\p{M}+/gu, "$1") // marks stacked on marks
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text && optional) return "";
+  if (!text) throw fail(400, "empty");
+  if ([...text].length > max) throw fail(400, "too-long", { max });
+  if (LINK.test(text)) throw fail(400, "no-links");
+  if (UNKIND.test(text)) throw fail(400, "unkind");
+  return text;
+}
+
+const round = (n: number) => Math.round(n * 10) / 10;
+
+const entryOf = (r: Row) => ({ id: r.id, name: r.name, line: r.line, lat: r.lat, lon: r.lon, at: r.created });
+
+/** GET /api/guestbook — the signatures, newest first. */
+async function list(db: D1): Promise<Response> {
+  const rows = await db
+    .prepare("SELECT id, name, line, lat, lon, created FROM guestbook WHERE visible = 1 ORDER BY created DESC LIMIT ?")
+    .bind(MAX_LIST)
+    .all<Row>();
+  return json({ entries: rows.results.map(entryOf) });
+}
+
+/** POST /api/guestbook { line, name?, lat, lon } — sign it. 201 with the signature as it was kept. */
+async function sign(request: Request, env: Env, db: D1): Promise<Response> {
+  const body = await readJson(request, MAX_BODY);
+  // The field's hidden twin: a person never sees it, so whatever fills it is thanked and forgotten.
+  if (typeof body.website === "string" && body.website) return json({ entry: null }, 201);
+  const line = words(body.line, MAX_LINE), name = words(body.name, MAX_NAME, true);
+  const lat = body.lat, lon = body.lon;
+  if (typeof lat !== "number" || typeof lon !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) {
+    throw fail(400, "no-place");
+  }
+
+  const ip = request.headers.get("cf-connecting-ip") ?? "local";
+  const who = hex(await sha256(`guestbook:${env.LOG_SECRET ?? ""}:${ip}`)).slice(0, 32);
+  const mine = await countAttempt(db, `guestbook:${who}`, VISITOR_WINDOW_MS);
+  if (mine.count > PER_VISITOR) throw tooMany(mine.until);
+  const all = await countAttempt(db, "guestbook:all", EVERYONE_WINDOW_MS);
+  if (all.count > PER_EVERYONE) throw tooMany(all.until);
+
+  const row: Row = { id: newId(), name, line, lat: round(lat), lon: round(lon), created: Date.now() };
+  await db
+    .prepare("INSERT INTO guestbook (id, name, line, lat, lon, visible, created) VALUES (?, ?, ?, ?, ?, 1, ?)")
+    .bind(row.id, row.name, row.line, row.lat, row.lon, row.created)
+    .run();
+  return json({ entry: entryOf(row) }, 201);
+}
+
+function tooMany(until: number): HttpError {
+  return fail(429, "too-many", { retryAfter: Math.max(1, Math.ceil((until - Date.now()) / 1000)) });
+}
+
+/** DELETE /api/log/guestbook/<id> (the log's router, signed in) — the owner takes a signature off the globe. */
+export async function remove({ db }: Ctx, [id]: string[]): Promise<Response> {
+  if (!ID_RE.test(id)) throw fail(404, "not-found");
+  const done = await db.prepare("UPDATE guestbook SET visible = 0 WHERE id = ? AND visible = 1").bind(id).run();
+  if (!done.meta.changes) throw fail(404, "not-found");
+  return empty();
+}
+
+export async function handleGuestbook(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  let res: Response;
+  try {
+    if (!env.DB) throw fail(503, "not-configured");
+    if (url.pathname !== "/api/guestbook") throw fail(404, "not-found");
+    checkOrigin(request, url);
+    if (request.method === "GET") res = await list(env.DB);
+    else if (request.method === "POST") res = await sign(request, env, env.DB);
+    else throw fail(405, "method-not-allowed");
+  } catch (e) {
+    if (e instanceof HttpError) {
+      const retry: Record<string, string> = e.status === 429 ? { "retry-after": String(e.body.retryAfter ?? 900) } : {};
+      res = json(e.body, e.status, retry);
+    } else {
+      console.error("guestbook api:", e instanceof Error ? e.message.slice(0, 200) : "unknown error");
+      res = json({ error: "server" }, 500);
+    }
+  }
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(GUARD)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, headers });
+}

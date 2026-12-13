@@ -121,7 +121,7 @@ export function checkOrigin(request: Request, url: URL): void {
  * Counts one attempt against `key` in one atomic statement and says how many the current window holds and when it
  * ends. A window that has run out starts again at 1. Two requests at once can't both read the old count.
  */
-async function countAttempt(db: D1, key: string, windowMs: number): Promise<{ count: number; until: number }> {
+export async function countAttempt(db: D1, key: string, windowMs: number): Promise<{ count: number; until: number }> {
   const now = Date.now();
   const row = await db
     .prepare(
