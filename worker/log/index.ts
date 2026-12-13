@@ -22,6 +22,7 @@ import * as backup from "./backup";
 import * as drafts from "./drafts";
 import { HttpError, fail, json, type Ctx, type Env } from "./http";
 import * as media from "./media";
+import * as pics from "./pics";
 import * as publishing from "./publish";
 import * as visibility from "./visibility";
 
@@ -45,6 +46,11 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/media\/([^/]+)$/, media.serve],
   ["POST", /^\/publish\/([^/]+)$/, publishing.publish],
   ["POST", /^\/visibility\/([^/]+)$/, visibility.setVisibility],
+  ["GET", /^\/pics$/, pics.list],
+  ["POST", /^\/pics$/, pics.create],
+  ["PUT", /^\/pics\/([^/]+)$/, pics.replace],
+  ["POST", /^\/pics\/([^/]+)\/visibility$/, pics.setVisibility],
+  ["DELETE", /^\/pics\/([^/]+)$/, pics.remove],
   ["GET", /^\/export$/, backup.dump],
   ["GET", /^\/backup$/, backup.dump],
   ["GET", /^\/backup\/media\/([^/]+)$/, backup.backupMedia],

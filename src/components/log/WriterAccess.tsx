@@ -18,10 +18,24 @@ import { useTypedWord } from "@/lib/typed-word";
  * - `<EditKeys />`: typing the letters e d i t, or a long press on the header's "Log" label (`data-log-home`) on a
  *   touch screen, opens the editor — on a post, with that post open for editing. Works for a first visit from a new
  *   device too: the editor asks for the passphrase and opens the post once you're in.
+ *
+ * Both take `area="pics"` on the picture diary's pages (PicsHeader), where the editor is /pics/write and a set's
+ * own page opens that set; without it they are the log's, as they were.
  */
 
-/** Where the editor is: bare for a new post, `?edit=<slug>` on a post's own page. */
-function editorFor(pathname: string | null): { href: string; editing: boolean } {
+export type Area = "log" | "pics";
+
+/** Paths under /pics that are not a set's address. */
+const PICS_RESERVED = new Set(["write", "archive", "img"]);
+
+/** Where the editor is: bare for a new post, `?edit=<slug>` on a post's own page (a set's id, in the diary). */
+function editorFor(pathname: string | null, area: Area = "log"): { href: string; editing: boolean } {
+  if (area === "pics") {
+    const set = /^\/pics\/([^/]+)\/?$/.exec(pathname ?? "")?.[1];
+    return set && !PICS_RESERVED.has(set)
+      ? { href: `/pics/write?edit=${encodeURIComponent(set)}`, editing: true }
+      : { href: "/pics/write", editing: false };
+  }
   const m = /^\/log\/([^/]+)\/?$/.exec(pathname ?? "");
   const slug = m && !RESERVED_SLUGS.has(m[1]) ? m[1] : null;
   return slug ? { href: `/log/write?edit=${encodeURIComponent(slug)}`, editing: true } : { href: "/log/write", editing: false };
@@ -33,10 +47,10 @@ function subscribe(onChange: () => void): () => void {
   return () => window.removeEventListener("storage", on);
 }
 
-export function WriterLink() {
+export function WriterLink({ area }: { area?: Area } = {}) {
   // Server and first client render agree on "no"; a writer's device gets the link a moment after.
   const writer = useSyncExternalStore(subscribe, isWriter, () => false);
-  const { href, editing } = editorFor(usePathname());
+  const { href, editing } = editorFor(usePathname(), area);
   if (!writer) return null;
   return (
     // A plain link, not a client-side one: the editor reads ?edit= when it loads, so it should load fresh.
@@ -51,14 +65,14 @@ const HOLD_MS = 700;
 /** A finger drifts a little while it holds; past this it's a scroll or a swipe, not a press. */
 const SLOP_PX = 10;
 
-export function EditKeys() {
+export function EditKeys({ area }: { area?: Area } = {}) {
   const pathname = usePathname();
 
   // e, d, i, t in a row (lib/typed-word.ts).
-  useTypedWord(WORD, () => window.location.assign(editorFor(pathname).href));
+  useTypedWord(WORD, () => window.location.assign(editorFor(pathname, area).href));
 
   useEffect(() => {
-    const { href } = editorFor(pathname);
+    const { href } = editorFor(pathname, area);
     const go = () => window.location.assign(href);
 
     // A long press on the header's "Log" label, with a finger. The press is the whole gesture: no menu, no
@@ -111,7 +125,7 @@ export function EditKeys() {
       window.removeEventListener("contextmenu", onMenu);
       window.removeEventListener("click", onClick, true);
     };
-  }, [pathname]);
+  }, [pathname, area]);
 
   return null;
 }

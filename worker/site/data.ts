@@ -54,7 +54,7 @@ export async function archive(db: D1): Promise<(ArchiveRow & { dek: string })[]>
   return results;
 }
 
-const MEDIA_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+export const MEDIA_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
 /**
  * A picture's bytes if it is public: its `media` row has this extension, and some visible post uses it.

@@ -23,7 +23,7 @@ export interface ServerDraft {
   published: Published | null;
 }
 
-async function call<T>(
+export async function call<T>(
   method: string,
   path: string,
   body?: BodyInit,
@@ -60,7 +60,7 @@ async function call<T>(
   return { ok: false, kind, status: res.status, error: fields.error, detail: fields.detail, draft: fields.draft };
 }
 
-const JSON_HEADERS = { "Content-Type": "application/json" };
+export const JSON_HEADERS = { "Content-Type": "application/json" };
 
 /** A keepalive request may carry about 64 KB in all; a save under this much goes that way so it survives the page. */
 export const KEEPALIVE_MAX = 60 * 1024;

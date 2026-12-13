@@ -20,8 +20,10 @@ import { excerpt } from "../../src/lib/log/markdown";
 import { INDEX_SHOWN, archiveHtml, indexHtml, postPageHtml } from "../../src/lib/log/render";
 import * as data from "./data";
 import { feedXml, postsJson, FEED_DESCRIPTION } from "./feed";
-import { FillError, fillFlight, fillHtml, hasPlaceholder, type Fill, type Needs } from "./fill";
-import { assetText, bytes, etagOf, htmlPage, notFound, reply, secure, unavailable, type Built, type Ctx } from "./respond";
+import { FillError, fillHtml, type Fill, type Needs } from "./fill";
+import { assetText, bytes, htmlPage, notFound, secure, unavailable, type Built, type Ctx } from "./respond";
+import { isPicsPath, route as picsRoute } from "./pics";
+import { editor, flightFile, page } from "./serve";
 
 const INDEX_DESC = FEED_DESCRIPTION;
 const ARCHIVE_DESC = "Every post in the log, newest first.";
@@ -44,9 +46,16 @@ export function isLogPath(path: string): boolean {
   return /^\/log/i.test(path);
 }
 
-const cacheStore = () => (caches as unknown as { default: Cache }).default;
-
+/** The log's and the picture diary's pages. Everything under /pics also says it isn't for search engines. */
 export async function handleSite(request: Request, env: Env, ctx: Ctx): Promise<Response> {
+  const res = await handle(request, env, ctx);
+  if (!isPicsPath(new URL(request.url).pathname)) return res;
+  const headers = new Headers(res.headers);
+  headers.set("x-robots-tag", "noindex, nofollow");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
   const url = new URL(request.url);
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: secure(url, new Headers({ allow: "GET, HEAD", "cache-control": "no-store" })) });
@@ -68,6 +77,7 @@ export async function handleSite(request: Request, env: Env, ctx: Ctx): Promise<
 }
 
 async function route(request: Request, env: Env, ctx: Ctx, url: URL, path: string): Promise<Response | null> {
+  if (isPicsPath(path)) return picsRoute(request, env, ctx, url, path);
   if (path === "/log") return page(request, env, ctx, url, path, (db) => shell("index", env, url, db));
   if (path === "/log.txt" || /^\/log\/__next[A-Za-z0-9._!$-]*\.txt$/.test(path)) return flight(request, env, ctx, url, path, "index");
   if (path === "/log/archive") return page(request, env, ctx, url, path, (db) => shell("archive", env, url, db));
@@ -84,42 +94,6 @@ async function route(request: Request, env: Env, ctx: Ctx, url: URL, path: strin
   const slug = /^\/log\/([^/]+)$/.exec(path)?.[1];
   if (slug && isValidSlug(slug)) return page(request, env, ctx, url, path, (db) => shell("post", env, url, db, slug));
   return null;
-}
-
-/** Reads the generation, serves the finished page from the cache or makes it, and answers the client. A null page is the 404. */
-async function page(
-  request: Request,
-  env: Env,
-  ctx: Ctx,
-  url: URL,
-  path: string,
-  make: (db: D1) => Promise<Built | null>,
-): Promise<Response | null> {
-  const db = env.DB;
-  if (!db) return unavailable(request, url, 503);
-  const gen = await data.generation(db);
-  if (!gen) return unavailable(request, url, 503);
-  // Keyed on the site's own host: the Cache API on a custom domain is only sure to keep keys in its own zone. The
-  // path can't be asked for from outside (the Worker answers every /__log-cache address with nothing it stores).
-  // The deploy's version is in the key too: a page set into an older build's shell names that build's script files,
-  // which a new deploy no longer has, and nothing in the database changes when only the code does.
-  const key = new Request(`${url.origin}/__log-cache/${env.VERSION?.id ?? "dev"}/${gen}${path}`);
-  const cache = cacheStore();
-  const hit = await cache.match(key);
-  if (hit) {
-    const built: Built = {
-      body: new Uint8Array(await hit.arrayBuffer()),
-      type: hit.headers.get("content-type") ?? "text/plain",
-      extra: hit.headers.has("content-security-policy") ? { "content-security-policy": hit.headers.get("content-security-policy")! } : undefined,
-    };
-    return reply(request, url, built, hit.headers.get("etag") ?? undefined);
-  }
-  const built = await make(db);
-  if (!built) return null;
-  const etag = await etagOf(built.body);
-  const stored = new Headers({ ...built.extra, "content-type": built.type, etag, "cache-control": "public, max-age=86400" });
-  ctx.waitUntil(cache.put(key, new Response(built.body, { headers: stored })));
-  return reply(request, url, built, etag);
 }
 
 /** The index, the archive or one post, set into its shell. */
@@ -168,15 +142,8 @@ async function ogImage(env: Env, url: URL): Promise<string> {
 }
 
 /** A shell's flight file (`.txt`) the router fetches when the front page slides into the log, filled like the page. */
-async function flight(request: Request, env: Env, ctx: Ctx, url: URL, path: string, kind: "index" | "archive"): Promise<Response | null> {
-  const text = await assetText(env, url, path);
-  if (text === null) return null;
-  const type = "text/plain; charset=utf-8";
-  if (!hasPlaceholder(text)) return reply(request, url, { body: bytes(text), type });
-  return page(request, env, ctx, url, path, async (db) => {
-    const { fill } = await content(kind, env, url, db);
-    return fill ? { body: bytes(fillFlight(text, fill, [])), type } : null;
-  });
+function flight(request: Request, env: Env, ctx: Ctx, url: URL, path: string, kind: "index" | "archive"): Promise<Response | null> {
+  return flightFile(request, env, ctx, url, path, async (db) => (await content(kind, env, url, db)).fill);
 }
 
 async function feed(db: D1): Promise<Built> {
@@ -191,30 +158,6 @@ async function picture(env: Env, db: D1, id: string, ext: string): Promise<Built
   if (!env.LOG) throw new FillError("no media store");
   const m = await data.publicMedia(db, env.LOG, id, ext);
   return m ? { body: new Uint8Array(m.bytes), type: m.type } : null;
-}
-
-/** The editor page and its files: static, but with the log's headers and kept out of search. */
-async function editor(request: Request, env: Env, url: URL, path: string): Promise<Response | null> {
-  const res = await env.ASSETS.fetch(new Request(new URL(path, url), { redirect: "manual" }));
-  if (res.status !== 200) return null;
-  const isHtml = (res.headers.get("content-type") ?? "").includes("text/html");
-  const headers = new Headers({ "content-type": res.headers.get("content-type") ?? "text/plain" });
-  if (isHtml) headers.set("content-security-policy", await editorCsp(res));
-  secure(url, headers);
-  headers.set("x-robots-tag", "noindex");
-  headers.set("cache-control", "no-cache");
-  return new Response(request.method === "HEAD" ? null : res.body, { status: 200, headers });
-}
-
-let editorPolicy: Promise<string> | undefined;
-
-/** The editor page's CSP, hashed once per Worker instance: the page is the build's file, the same for everyone. */
-function editorCsp(res: Response): Promise<string> {
-  editorPolicy ??= res
-    .clone()
-    .text()
-    .then(async (t) => (await htmlPage(t)).extra!["content-security-policy"]);
-  return editorPolicy;
 }
 
 /** A built file as it is (the log card), with the log's headers. */

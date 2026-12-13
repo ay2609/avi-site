@@ -16,10 +16,11 @@ export function isPicture(file: File): boolean {
   return /^image\/(jpeg|png|webp|gif|heic|heif|avif)$/.test(file.type);
 }
 
-export async function preparePicture(file: Blob): Promise<Blob> {
+/** `longSide` is how large the long side may be: the log's pictures, and the diary's full ones, take the default. */
+export async function preparePicture(file: Blob, longSide = LONG_SIDE): Promise<Blob> {
   const { source, width, height, close } = await decode(file);
   try {
-    const scale = Math.min(1, LONG_SIDE / Math.max(width, height));
+    const scale = Math.min(1, longSide / Math.max(width, height));
     const w = Math.max(1, Math.round(width * scale));
     const h = Math.max(1, Math.round(height * scale));
     const canvas = document.createElement("canvas");
