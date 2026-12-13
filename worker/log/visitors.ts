@@ -22,7 +22,9 @@ export async function list({ db }: Ctx): Promise<Response> {
          json_extract(data, '$.lsid') AS lsid,
          json_extract(data, '$.server.cf.asOrganization') AS network,
          json_extract(data, '$.server.cf.timezone') AS ip_tz,
-         json_extract(data, '$.screen.colorDepth') AS depth,
+         json_extract(data, '$.media.colorGamut') AS gamut,
+         json_extract(data, '$.media.dynamicRange') AS hdr,
+         json_extract(data, '$.mediaDevices.audioinput') || '/' || json_extract(data, '$.mediaDevices.videoinput') AS inputs,
          json_extract(data, '$.navigator.maxTouchPoints') AS touch_points
        FROM visitors ORDER BY last_seen DESC LIMIT 500`,
     )

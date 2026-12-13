@@ -90,15 +90,16 @@ h2 span { font-weight: 400; margin-left: 10px; }
   };
   const osOf = (ua) => /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android"
     : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "?";
-  // Browsers on one machine share what the hardware and OS decide (OS, screen, colour depth, touch points, time zone)
-  // and, used together, an address. Visitors that match on the first and share any address are one machine. A guess:
+  // Browsers on one machine share what the hardware and OS decide (OS, screen and pixel ratio, colour gamut, HDR,
+  // touch points, microphone and camera counts, time zone) and, used together, an address. Not colour depth: Chrome
+  // says 30 where Safari says 24 on the same Mac. Visitors that match on the first and share any address are one machine. A guess:
   // two identical laptops on one network would be joined too.
   function machines(visitors) {
     const parent = new Map(visitors.map((v) => [v.fp, v.fp]));
     const find = (x) => { while (parent.get(x) !== x) x = parent.get(x); return x; };
     const byKey = new Map();
     for (const v of visitors) {
-      const key = [osOf(v.ua || ""), v.screen, v.depth, v.touch_points, v.tz].join("|");
+      const key = [osOf(v.ua || ""), v.screen, v.gamut, v.hdr, v.touch_points, v.inputs, v.tz].join("|");
       for (const w of byKey.get(key) || []) {
         if ((w.ips || []).some((ip) => (v.ips || []).includes(ip))) parent.set(find(v.fp), find(w.fp));
       }
