@@ -194,6 +194,12 @@ export default function Stage() {
   /** The article that has come in to land — its own furniture and input come on then, as the flight settles. */
   const [landedId, setLandedId] = useState<ArticleId | null>(null);
   /**
+   * The music player's tile is archived (Dec 12), so its board only exists once /player is visited: mounted all the
+   * time it drew ~270 draw calls a frame, unseen, and fetched its mesh on every front-page load. Kept once made.
+   */
+  const [playerMade, setPlayerMade] = useState(openId === "player");
+  if (openId === "player" && !playerMade) setPlayerMade(true);
+  /**
    * The stage's side fields, made once the page is idle (or on the first open) and kept: they draw only while the
    * stage shows, and making them on a click cost the flight's first frames.
    */
@@ -921,19 +927,21 @@ export default function Stage() {
             teardown in chapters on the stage (src/lib/watch). */}
         <TeardownArticle id="watch" device={WATCH} open={openId === "watch"} landed={landedId === "watch"} />
       </Layer>
-      <Layer
-        id="player"
-        layerRef={layerRefs.player}
-        open={openId === "player"}
-        staged={staged.id === "player"}
-        covered={landedId !== null && landedId !== "player"}
-        ring={false}
-        onOpen={() => open("player")}
-        onHover={(on) => hover("player", on)}
-      >
-        {/* The music player's board, the same way (src/lib/player). */}
-        <TeardownArticle id="player" device={PLAYER} open={openId === "player"} landed={landedId === "player"} />
-      </Layer>
+      {playerMade && (
+        <Layer
+          id="player"
+          layerRef={layerRefs.player}
+          open={openId === "player"}
+          staged={staged.id === "player"}
+          covered={landedId !== null && landedId !== "player"}
+          ring={false}
+          onOpen={() => open("player")}
+          onHover={(on) => hover("player", on)}
+        >
+          {/* The music player's board, the same way (src/lib/player). */}
+          <TeardownArticle id="player" device={PLAYER} open={openId === "player"} landed={landedId === "player"} />
+        </Layer>
+      )}
       <Layer
         id="drone"
         layerRef={layerRefs.drone}

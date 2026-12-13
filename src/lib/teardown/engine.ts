@@ -520,6 +520,12 @@ export class TeardownEngine {
     };
   }
 
+  /** Whether the canvas shows at all: not hidden, and not at opacity 0 itself or under an ancestor that is. */
+  private seen(): boolean {
+    const c = this.renderer.domElement;
+    return !c.checkVisibility || c.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  }
+
   private resize = (): void => {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
@@ -553,6 +559,9 @@ export class TeardownEngine {
   private frame = (data: TickData): void => {
     // Nobody can see it: off screen, or under another article that has landed. It picks up where it was.
     if (this.drawn && (!this.onScreen || this.layer?.dataset.covered === "true")) return;
+    // Faded out under a photo (the drone's cover, the watch's last chapter): it keeps time and reports its chapter,
+    // which is what fades the photo away, but leaves the GPU alone.
+    const unseen = this.drawn && !this.seen();
     const now = performance.now();
     const dt = Math.min(Math.max(data.timeDiff, 0), 100) / 1000;
 
@@ -630,8 +639,10 @@ export class TeardownEngine {
     this.camera.position.set(this.lookAt.x - shiftX - insetX, this.lookAt.y - shiftY, 4);
     this.camera.updateMatrixWorld();
 
-    this.renderer.render(this.scene, this.camera);
-    this.drawn = true;
+    if (!unseen) {
+      this.renderer.render(this.scene, this.camera);
+      this.drawn = true;
+    }
 
     if (this.onFrame) {
       const chapter = clamp(Math.round(p), 0, this.last);
