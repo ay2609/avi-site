@@ -9,12 +9,15 @@
  * `fp` is the hash of the stable readings only (hardware, rendering, fonts, voices, locale), not of anything that
  * moves from visit to visit (window size, network, battery, the address). Browsers that add noise on purpose (Brave
  * per site and session, Safari's private windows) will look like a new visitor each time; `lsid`, a random id kept in
- * localStorage, is stored beside it so those can be told apart later.
+ * localStorage, is stored beside it so those can be told apart later. The fingerprint is also left in sessionStorage so
+ * a guestbook signature can say which visitor left it.
  */
 
 const ENDPOINT = "/api/v";
 const IGNORE = "avi:v-ignore";
 const LSID = "avi:v-id";
+/** This page load's fingerprint, for the guestbook to sign with (src/lib/globe/guestbook.ts). */
+const FP = "avi:v-fp";
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 
@@ -458,6 +461,9 @@ export async function collect(): Promise<void> {
   ];
   const fp = hash(JSON.stringify(stable)) + hash(JSON.stringify(stable), 7);
 
+  try {
+    sessionStorage.setItem(FP, fp);
+  } catch {}
   const body = {
     fp,
     lsid: localId(),

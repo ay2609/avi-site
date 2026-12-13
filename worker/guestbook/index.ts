@@ -1,14 +1,16 @@
 /**
  * The globe's guestbook, at /api/guestbook (the Worker hands these requests here before the static assets). Anyone
  * may read it and anyone may sign it: one line, and a name if they like, which become a mark on the globe at the
- * spot the visitor clicked. The spot is theirs to choose, kept to a tenth of a degree; nothing about where the
- * request came from is stored.
+ * spot the visitor clicked. The spot is theirs to choose, kept to a tenth of a degree. Beside it, for the visitors
+ * dashboard only and never in the public list, the signature keeps who left it: the address, and the fingerprint and
+ * local id the page's visitor reading left (src/lib/visitors/collect.ts).
  *
  * Signing is kept honest by small things: the Origin check, short limits, no links, a few words refused, a hidden
- * field only a robot fills, and two throttles (one per address, hashed, and one for everyone). One signature a
- * person: signing leaves a cookie that says only that this browser has signed, and a browser that carries it is
- * turned away (an address is no person: a campus shares one, so it keeps its looser count). The owner takes a
- * signature off through the log's API (DELETE /api/log/guestbook/<id>, with the log's session; see `remove`), and
+ * field only a robot fills, and three throttles (one per browser by its fingerprint, a looser one per address, hashed,
+ * and one for everyone). One signature a person: signing leaves a cookie that says only that this browser has signed,
+ * and a browser that carries it is turned away (an address is no person: a campus shares one, so it only has the
+ * looser count). The owner takes a signature off through the log's API (DELETE /api/log/guestbook/<id>, with the
+ * log's session; see `remove`), and
  * reads the whole book there, taken-off ones too, and puts one back (`all`, `restore`): the /visitors page's list.
  */
 
@@ -18,7 +20,9 @@ import { HttpError, ID_RE, empty, fail, json, newId, readJson, type Ctx, type D1
 const MAX_NAME = 40, MAX_LINE = 140;
 const MAX_LIST = 400; // the newest; the globe would be all marks past that
 const MAX_BODY = 4 * 1024;
-const PER_VISITOR = 3, VISITOR_WINDOW_MS = 24 * 60 * 60 * 1000;
+// Per browser (its fingerprint, when the page sent one) and, much looser, per address: a campus or an office shares
+// one address, and the people behind it shouldn't be turned away for each other.
+const PER_VISITOR = 1, PER_ADDRESS = 30, VISITOR_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PER_EVERYONE = 40, EVERYONE_WINDOW_MS = 60 * 60 * 1000;
 const SIGNED = "guestbook", SIGNED_SECONDS = 10 * 365 * 24 * 60 * 60; // the cookie a signature leaves
 
@@ -81,17 +85,24 @@ async function sign(request: Request, env: Env, db: D1, url: URL): Promise<Respo
     throw fail(400, "no-place");
   }
 
+  // Who is signing: the page's fingerprint and local id (also kept for the visitors dashboard), and the address.
+  const fp = typeof body.fp === "string" && /^[0-9a-f]{28}$/.test(body.fp) ? body.fp : "";
+  const lsid = typeof body.lsid === "string" && /^[0-9a-f-]{36}$/.test(body.lsid) ? body.lsid : "";
   const ip = request.headers.get("cf-connecting-ip") ?? "local";
   const who = hex(await sha256(`guestbook:${env.LOG_SECRET ?? ""}:${ip}`)).slice(0, 32);
-  const mine = await countAttempt(db, `guestbook:${who}`, VISITOR_WINDOW_MS);
-  if (mine.count > PER_VISITOR) throw tooMany(mine.until);
+  if (fp) {
+    const browser = await countAttempt(db, `guestbook:fp:${fp}`, VISITOR_WINDOW_MS);
+    if (browser.count > PER_VISITOR) throw tooMany(browser.until);
+  }
+  const here = await countAttempt(db, `guestbook:${who}`, VISITOR_WINDOW_MS);
+  if (here.count > PER_ADDRESS) throw tooMany(here.until);
   const all = await countAttempt(db, "guestbook:all", EVERYONE_WINDOW_MS);
   if (all.count > PER_EVERYONE) throw tooMany(all.until);
 
   const row: Row = { id: newId(), name, line, lat: round(lat), lon: round(lon), created: Date.now() };
   await db
-    .prepare("INSERT INTO guestbook (id, name, line, lat, lon, visible, created) VALUES (?, ?, ?, ?, ?, 1, ?)")
-    .bind(row.id, row.name, row.line, row.lat, row.lon, row.created)
+    .prepare("INSERT INTO guestbook (id, name, line, lat, lon, visible, created, fp, lsid, ip) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)")
+    .bind(row.id, row.name, row.line, row.lat, row.lon, row.created, fp, lsid, ip)
     .run();
   const local = url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
   const cookie = `${SIGNED}=1; Path=/api/guestbook; Max-Age=${SIGNED_SECONDS}; HttpOnly; SameSite=Strict${local ? "" : "; Secure"}`;
@@ -110,12 +121,24 @@ export async function remove({ db }: Ctx, [id]: string[]): Promise<Response> {
   return empty();
 }
 
-/** GET /api/log/guestbook (signed in) — every signature, the ones taken off too, newest first. */
+/**
+ * GET /api/log/guestbook (signed in) — every signature, the ones taken off too, newest first, each with the visitor who
+ * left it: the fingerprint it was signed with (`sure`), or else the visitor whose visit from the same address came
+ * closest in time, within an hour either side (a guess: an address can be shared).
+ */
 export async function all({ db }: Ctx): Promise<Response> {
   const rows = await db
-    .prepare("SELECT id, name, line, lat, lon, visible, created FROM guestbook ORDER BY created DESC LIMIT 1000")
-    .all<Row & { visible: number }>();
-  return json({ entries: rows.results.map((r) => ({ ...entryOf(r), visible: r.visible === 1 })) });
+    .prepare(
+      `SELECT id, name, line, lat, lon, visible, created, fp != '' AS sure,
+         COALESCE(NULLIF(fp, ''), (SELECT v.fp FROM visits v WHERE guestbook.ip != '' AND v.ip = guestbook.ip
+           AND v.at BETWEEN guestbook.created - 3600000 AND guestbook.created + 3600000
+           ORDER BY ABS(v.at - guestbook.created) LIMIT 1), '') AS visitor
+       FROM guestbook ORDER BY created DESC LIMIT 1000`,
+    )
+    .all<Row & { visible: number; sure: number; visitor: string }>();
+  return json({
+    entries: rows.results.map((r) => ({ ...entryOf(r), visible: r.visible === 1, visitor: r.visitor, sure: r.sure === 1 })),
+  });
 }
 
 /** POST /api/log/guestbook/<id>/restore (signed in) — a signature taken off goes back on the globe. */

@@ -5,7 +5,8 @@
  * (worker/visitors/index.ts). Rows carry a "VPN?" flag and a machine tag that joins one computer's browsers (both guesses,
  * worked out here from the list). "Ignore this device" sets a flag the collector reads, so the owner's own visits stop.
  * Above the visitors, the globe's guestbook: every signature, newest first, each with a Remove that takes it off the
- * globe (it stays here, struck through, with a Put back), from /api/log/guestbook.
+ * globe (it stays here, struck through, with a Put back), from /api/log/guestbook, and the visitor who left it (a
+ * "~" when it's only a guess from the address); its link opens that visitor, whose row says "signed".
  */
 
 export const DASHBOARD_HTML = `<!doctype html>
@@ -39,13 +40,15 @@ h2 span { font-weight: 400; margin-left: 10px; }
 #book { margin-bottom: 28px; }
 #gb { min-width: 0; }
 #gb td { padding-right: 8px; }
+a.fp { color: inherit; cursor: pointer; text-decoration: underline dotted; }
+tr.row.hit { outline: 1px solid var(--dim); }
 @media (max-width: 600px) { #gb .where { display: none; } }
 #gb tr.off td.wide, #gb tr.off td.who { text-decoration: line-through; color: var(--dim); }
 </style></head>
 <body>
 <header><h1>Visitors</h1><span id="totals" class="dim"></span><button id="ignore"></button><button id="reload">Reload</button></header>
 <section id="book"><h2>Guestbook<span id="gbn" class="dim"></span></h2>
-<div class="wrap"><table id="gb" hidden><thead><tr><th>Signed</th><th>Name</th><th>Line</th><th class="where">Where</th><th></th></tr></thead><tbody></tbody></table></div></section>
+<div class="wrap"><table id="gb" hidden><thead><tr><th>Signed</th><th>Name</th><th>Line</th><th class="where">Where</th><th>Visitor</th><th></th></tr></thead><tbody></tbody></table></div></section>
 <h2>Visitors</h2>
 <div id="msg" class="dim">Loading…</div>
 <div class="wrap"><table id="t" hidden><thead><tr>
@@ -116,6 +119,19 @@ h2 span { font-weight: 400; margin-left: 10px; }
     return { of: (v) => label.get(find(v.fp)), count: label.size };
   }
 
+  // Guestbook signatures by the visitor who left them, and each visitor's row, so the two lists point at each other.
+  const signed = new Map();
+  const rows = new Map();
+  function show(fp) {
+    const tr = rows.get(fp);
+    if (!tr) return;
+    tr.scrollIntoView({ block: "center" });
+    tr.classList.add("hit");
+    setTimeout(() => tr.classList.remove("hit"), 2000);
+    const next = tr.nextElementSibling;
+    if (!next || !next.classList.contains("open")) tr.click();
+  }
+
   const IGNORE = "avi:v-ignore";
   const ignoring = () => { try { return localStorage.getItem(IGNORE) === "1"; } catch { return false; } };
   const paintIgnore = () => { $("#ignore").textContent = ignoring() ? "This device: ignored" : "Ignore this device"; };
@@ -131,6 +147,7 @@ h2 span { font-weight: 400; margin-left: 10px; }
     $("#totals").textContent = totals.visitors + " visitors · " + m.count + " machines · " + totals.visits + " visits";
     const body = $("#t tbody");
     body.replaceChildren();
+    rows.clear();
     for (const v of visitors) {
       const tr = el("tr", null, "row");
       const machine = m.of(v);
@@ -146,6 +163,13 @@ h2 span { font-weight: 400; margin-left: 10px; }
       }
       tr.title = new Date(v.last_seen).toString() + "\\nfp " + v.fp + (v.lsid ? "\\nlsid " + v.lsid : "");
       tr.onclick = () => toggle(tr, v);
+      rows.set(v.fp, tr);
+      if (signed.has(v.fp)) {
+        const mark = el("span", "signed", "dim");
+        mark.style.marginLeft = "6px";
+        mark.title = signed.get(v.fp).map((e) => "\u201c" + e.line + "\u201d" + (e.name ? " \u2014 " + e.name : "")).join("\\n");
+        tr.children[0].append(mark);
+      }
       body.append(tr);
     }
     $("#msg").hidden = visitors.length > 0;
@@ -181,6 +205,7 @@ h2 span { font-weight: 400; margin-left: 10px; }
     td.replaceChildren(
       el("div", "fp " + v.fp + (data.lsid ? "  ·  lsid " + data.lsid : "") + "  ·  addresses " + (v.ips || []).join(", "), "dim"),
       ...vpnSigns(v).map((t) => el("div", "VPN? " + t, "flag")),
+      ...(signed.get(v.fp) || []).map((e) => el("div", "Signed the guestbook " + when(e.at) + (e.sure ? "" : " (guess)") + ": \u201c" + e.line + "\u201d" + (e.name ? " \u2014 " + e.name : ""))),
       el("div", visits.length + " visits", "dim"), vt, el("pre", JSON.stringify(data, null, 2)), del,
     );
   }
@@ -190,6 +215,8 @@ h2 span { font-weight: 400; margin-left: 10px; }
     const res = await fetch("/api/log/guestbook", { credentials: "same-origin" });
     if (!res.ok) { $("#gbn").textContent = res.status === 401 ? "signed out" : "couldn't load (" + res.status + ")"; return; }
     const { entries } = await res.json();
+    signed.clear();
+    for (const e of entries) if (e.visitor) signed.set(e.visitor, [...(signed.get(e.visitor) || []), e]);
     const shown = entries.filter((e) => e.visible).length;
     $("#gbn").textContent = shown + " on the globe" + (entries.length > shown ? " · " + (entries.length - shown) + " removed" : "");
     const body = $("#gb tbody");
@@ -198,6 +225,14 @@ h2 span { font-weight: 400; margin-left: 10px; }
       const tr = el("tr", null, e.visible ? "" : "off");
       const where = Math.abs(e.lat).toFixed(1) + (e.lat < 0 ? "°S " : "°N ") + Math.abs(e.lon).toFixed(1) + (e.lon < 0 ? "°W" : "°E");
       tr.append(el("td", when(e.at)), el("td", e.name || "—", "who"), el("td", e.line, "wide"), el("td", where, "where"));
+      const who = el("td", e.visitor ? null : "—");
+      if (e.visitor) {
+        const a = el("a", (e.sure ? "" : "~") + e.visitor.slice(0, 10), "fp");
+        a.title = e.sure ? "signed from this visitor's browser" : "guess: a visit from the same address within the hour";
+        a.onclick = () => show(e.visitor);
+        who.append(a);
+      }
+      tr.append(who);
       tr.children[0].title = new Date(e.at).toString() + "\\nid " + e.id;
       const act = el("button", e.visible ? "Remove" : "Put back");
       act.onclick = async () => {
@@ -215,9 +250,11 @@ h2 span { font-weight: 400; margin-left: 10px; }
     if (!entries.length) $("#gbn").textContent = "nobody has signed yet";
   }
 
-  $("#reload").onclick = () => { load(); book(); };
-  book().catch(() => { $("#gbn").textContent = "couldn't load"; });
-  load().catch(() => { $("#msg").textContent = "Couldn't load."; });
+  // The book first, so the visitors' rows can be marked with what they signed.
+  const all = () => book().catch(() => { $("#gbn").textContent = "couldn't load"; })
+    .then(load).catch(() => { $("#msg").textContent = "Couldn't load."; });
+  $("#reload").onclick = all;
+  all();
 })();
 </script>
 </body></html>`;
