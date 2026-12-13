@@ -84,7 +84,7 @@ function OpenCue({ className = "" }: { className?: string }) {
 
 /**
  * One project's tile (Oct 27: every project the same): its name with "Open ↗"
- * set right on the same line (Dec 12), a line of copy, and its art at 4:3 across the foot, bleeding to
+ * set right on the same line (Dec 12), and its art at 4:3 across the foot, bleeding to
  * the rules.
  *
  * The art is an empty slot a document-level layer sits over (see Stage), and
@@ -92,11 +92,9 @@ function OpenCue({ className = "" }: { className?: string }) {
  */
 function Article({
   title,
-  dek,
   slot,
 }: {
   title: string;
-  dek?: ReactNode;
   slot: { id: ArticleId; ref: Ref<HTMLDivElement>; onOpen: () => void };
 }) {
   const click = useOpenOnClick(slot.onOpen);
@@ -141,7 +139,6 @@ function Article({
             }
           />
         </div>
-        {dek && <p className="font-text-ui mt-3 max-w-[30rem] text-[0.95rem] leading-[1.5] text-dim">{dek}</p>}
       </div>
       {/* The art, the same 4:3 in every tile, set at the foot so a row's tiles end level. */}
       <div className="mt-auto border-t border-dashed border-rule">
@@ -268,58 +265,33 @@ export default function Newspaper({
       </div>
 
       {/* 3 — The work: equal tiles, two across (one on phones), each the same
-          anatomy — name, a line, its art at 4:3 — so a new
+          anatomy — name, its art at 4:3 — so a new
           project is one more tile. The owner's order (Nov 4): drone, watch;
           fractals, attractors; outbox, camera. The player is archived for now (Dec 12): its tile is off
           the page, but /player and its code stay, so it comes back by restoring the tile. */}
       <div className="grid grid-cols-1 md:grid-cols-2">
         <Article
           title={TITLES.drone}
-          dek={
-            <>
-              The drone I spec&rsquo;d for BYM, the drone education company I co-founded.
-            </>
-          }
           slot={{ id: "drone", ref: slotRefs.drone, onOpen: () => onOpen("drone") }}
         />
         <Article
           title={TITLES.watch}
-          dek={
-            <>
-              My freshman-year project: a smartwatch designed from nothing, the board in KiCad and the firmware
-              in C.
-            </>
-          }
           slot={{ id: "watch", ref: slotRefs.watch, onOpen: () => onOpen("watch") }}
         />
         <Article
           title={TITLES.fractals}
-          dek={
-            <>
-              Live ports of the Python I wrote in high school, from the Mandelbrot set to the Julia sets, in the
-              colour maps I picked back then.
-            </>
-          }
           slot={{ id: "fractals", ref: slotRefs.fractals, onOpen: () => onOpen("fractals") }}
         />
         <Article
           title={TITLES.attractors}
-          dek={
-            <>
-              Mathematically defined objects which attract points; each frame coloured like the fractals, by how
-              fast a point reaches the attractor.
-            </>
-          }
           slot={{ id: "attractors", ref: slotRefs.attractors, onOpen: () => onOpen("attractors") }}
         />
         <Article
           title={TITLES.outbox}
-          dek={<>A mass messaging system where Claude, or any AI agent, drafts personalised iMessages to a whole list, and sends them once I approve with Touch ID.</>}
           slot={{ id: "outbox", ref: slotRefs.outbox, onOpen: () => onOpen("outbox") }}
         />
         <Article
           title={TITLES.camera}
-          dek={<>A handheld camera built around a real analog security camera, with a small Linux computer and a live screen.</>}
           slot={{ id: "camera", ref: slotRefs.camera, onOpen: () => onOpen("camera") }}
         />
       </div>
