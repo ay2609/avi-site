@@ -44,31 +44,11 @@ const TITLES = {
 const LONGEST = Math.max(...Object.values(TITLES).map(advance)).toFixed(3);
 const TITLE_SIZE = `clamp(1.5rem, calc((100cqw - 104px) / ${LONGEST}), 4rem)`;
 
-/** Body copy, in the text face — the headline serif is for titles only. */
-const PROSE = "font-text-ui text-[1.125rem] leading-[1.6] text-bone";
-
-/** A link inside prose: a dashed hairline under it, solid bone on hover. */
-const INLINE =
-  "underline decoration-dashed decoration-1 decoration-dim underline-offset-[0.22em] transition-colors hover:decoration-bone";
-
 /**
  * The page's width. The margins either side are 17.25vw — 15% wider than the
  * 15vw they were (Oct 1), for a narrower, more newspaper-like column.
  */
 const WELL = "clamp(320px, 65.5vw, 1310px)";
-
-/** A column of a tier: stacks its articles, the last one taking any slack. */
-const COLUMN = "flex min-w-0 flex-col";
-const RULE_R = "md:border-r md:border-dashed md:border-rule";
-
-/** A link inside prose; it opens in a new tab. */
-function A({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a href={href} className={INLINE} target="_blank" rel="noreferrer">
-      {children}
-    </a>
-  );
-}
 
 /**
  * Says the thing opens, on the label line, for readers with no hover to find
@@ -148,6 +128,36 @@ function Article({
   );
 }
 
+/** A link in the intro: a dashed hairline under it, solid bone on hover, as the letter's were. It opens in a new tab. */
+const INLINE =
+  "pointer-events-auto underline decoration-dashed decoration-1 decoration-dim underline-offset-[0.14em] " +
+  "transition-colors hover:decoration-bone";
+
+/**
+ * The intro, a line at a time; every other line is stepped in. Shaped like rauno.me's: short lines, then the last two
+ * run long and out over the globe, each ending on a name (Dec 12). The letter's two links and its end mark.
+ */
+const INTRO: ReactNode[] = [
+  <>Hi, I&rsquo;m Avi.</>,
+  <>I study robotics</>,
+  <>at Maryland,</>,
+  <>I&rsquo;m executive</>,
+  <>
+    director of{" "}
+    <a href="https://startupshell.org/" className={INLINE} target="_blank" rel="noreferrer">
+      Startup Shell
+    </a>
+  </>,
+  <>
+    and co-founder of{" "}
+    <a href="https://www.bymrobotics.org/" className={INLINE} target="_blank" rel="noreferrer">
+      BYM
+    </a>
+    .
+    <EndMark size="0.5em" className="ml-[0.3em]" />
+  </>,
+];
+
 /** The footer's links, set right; they open in a new tab. (The email left the page Oct 22.) */
 const LINKS: readonly (readonly [string, string])[] = [
   ["LinkedIn", "https://www.linkedin.com/in/ay2609/"],
@@ -184,6 +194,11 @@ export default function Newspaper({
       className="mx-auto min-h-screen border-x border-rule"
       style={{ width: WELL }}
     >
+      {/* 2 — The intro (Dec 12, from the /redesign draft, after rauno.me): in place of the letter and the globe's
+          figure, one panel. A few words in the headline serif, a line at a time with every other line
+          stepped in, over the globe, which stands still in its place at the right (on a phone, low on the panel).
+          The panel is the box the globe's sweep turns into its stage, and the words are what slides out of it
+          (Stage: data-lead, data-letter). */}
       {/* 1 — Masthead */}
       <header className="fit border-b border-dashed border-rule px-4 pb-[18px] pt-[44px]">
         {/* Above the name, whose glyphs overhang its box and would take the clicks. */}
@@ -202,59 +217,26 @@ export default function Newspaper({
         </h1>
       </header>
 
-      {/* 2 — Lead left: the letter. Rail right: the globe as its figure. */}
-      <div className="grid grid-cols-1 md:grid-cols-[17fr_10fr]">
-        <section className={`${COLUMN} ${RULE_R} fit border-b border-dashed border-rule px-4 pb-10 pt-4`}>
-          <h2
-            className="font-serif-ui mt-2 leading-[0.9] tracking-[-0.02em] text-bone"
-            style={{ fontSize: "clamp(2.5rem, 9cqw, 5rem)" }}
-          >
-            Hi, I&rsquo;m Avi.
-          </h2>
-          <div className={`${PROSE} mt-6 max-w-[36rem] space-y-4`}>
-            <p>
-              I&rsquo;m a student at the University of Maryland, studying computer science and robotics.
-              I&rsquo;m most interested in embedded work, and in the places where software, hardware and
-              design meet.
-            </p>
-            <p>
-              I&rsquo;m the executive director of <A href="https://startupshell.org/">Startup Shell</A>, and
-              I&rsquo;m building <A href="https://www.bymrobotics.org/">BYM</A> (Build Young Minds), a drone
-              robotics education startup. I&rsquo;m also currently working as a robotics engineering intern
-              for a UMD research lab.
-              <EndMark className="ml-[0.45em]" />
-            </p>
-          </div>
-        </section>
-
-        {/* The globe's layer covers the square and takes the pointer (a click
-            opens it); the box under it is a link to /globe, for the keyboard
-            and for a click before the page's script has started. */}
-        <figure className={`${COLUMN} border-b border-dashed border-rule`}>
-          <a
-            href={ARTICLES.globe.route}
-            aria-label="Open the globe"
-            draggable={false}
-            {...openGlobe}
-            className="block outline-none focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-bone"
-          >
-            <div ref={slotRefs.globe} data-slot="globe" className="aspect-square w-full" />
-          </a>
-          {/* The caption opens the globe too, as an article's headline does. */}
-          <figcaption className="flex-1 border-t border-dashed border-rule">
-            <a
-              href={ARTICLES.globe.route}
-              tabIndex={-1}
-              aria-hidden
-              draggable={false}
-              {...openGlobe}
-              className={`${LABEL} group flex h-full cursor-pointer justify-end px-4 pb-4 pt-3`}
-            >
-              <OpenCue className="group-hover:text-bone" />
-            </a>
-          </figcaption>
-        </figure>
-      </div>
+      <section data-lead aria-label="Avi Yadava" className="hero border-b border-dashed border-rule">
+        {/* The globe's layer lies over this square and takes the pointer (a click opens it); the square is a link to
+            /globe for the keyboard and for a click before the page's script has started. */}
+        <a
+          href={ARTICLES.globe.route}
+          aria-label="Open the globe"
+          draggable={false}
+          {...openGlobe}
+          className="hero-globe outline-none focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-bone"
+        >
+          <div ref={slotRefs.globe} data-slot="globe" className="h-full w-full" />
+        </a>
+        <h2 data-letter className="hero-words font-serif-ui text-bone">
+          {INTRO.map((line, i) => (
+            <span key={i} className="hero-line" data-step={i % 2 === 1 || undefined}>
+              <span style={{ animationDelay: `${120 + i * 70}ms` }}>{line}</span>
+            </span>
+          ))}
+        </h2>
+      </section>
 
       {/* A seam between the letter and the work: a band of isovalues in the
           page's own tone (Oct 22; it was a strip of ASCII), the width of the

@@ -63,6 +63,7 @@ export default function StageChrome({
           under the rules, so they still frame it. Not on a phone, where the margins are slivers. */}
       {live &&
         wide &&
+        !article.sweep &&
         SIDES.map((style, k) => (
           <div key={k} aria-hidden className="absolute overflow-hidden max-sm:hidden" style={style}>
             {/* Quieter than the seam: wider contours, nearer the ground, and flatter (short trails: the seam's

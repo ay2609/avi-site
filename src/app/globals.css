@@ -342,3 +342,81 @@ html.swipe-back::view-transition-new(root) {
 @keyframes swipe-from-left {
   from { transform: translateX(-100%); }
 }
+
+/*
+ * The intro (Newspaper, Dec 12; from the /redesign draft, after rauno.me): one panel in place of the masthead and the
+ * letter. Wide, 5:3, the words at the left over a globe the panel's height, set in from the right; on a phone, an
+ * upright panel with the words at the top and the globe the panel's width, low on it. Sized in the panel's own
+ * container units so it scales as one.
+ */
+.hero {
+  position: relative;
+  aspect-ratio: 5 / 3;
+  container-type: size;
+}
+.hero-globe {
+  position: absolute;
+  top: 0;
+  right: 6cqw;
+  width: 100cqh;
+  height: 100cqh;
+  display: block;
+}
+.hero-words {
+  position: absolute;
+  left: 5.5cqw;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
+  font-size: 10.6cqh;
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+  /* Over the globe, whose layer lies over the page (z-30 at home, since the stage is dressed for it: Stage), as the
+     words lie over the disc on rauno.me; the pointer goes through them to the globe. While another article flies, the
+     page fades, which makes it its own stacking context, and the words go under the art with the rest of it. */
+  z-index: 31;
+  pointer-events: none;
+}
+.hero-line {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  padding-bottom: 0.08em; /* room for the links' underlines inside the line's clip */
+}
+.hero-line[data-step] {
+  padding-left: 0.62em;
+}
+.hero-line > span {
+  display: inline-block;
+  animation: hero-rise 0.9s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+}
+@keyframes hero-rise {
+  from { transform: translateY(105%); }
+  to { transform: none; }
+}
+@media (max-width: 639px) {
+  .hero {
+    aspect-ratio: 1 / 1.32;
+  }
+  .hero-globe {
+    right: auto;
+    left: 3cqw;
+    top: auto;
+    bottom: 3cqw;
+    width: 94cqw;
+    height: 94cqw;
+  }
+  .hero-words {
+    left: 6cqw;
+    top: 9cqw;
+    transform: none;
+    font-size: 9cqw;
+    line-height: 1.02;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-line > span {
+    animation: none;
+  }
+}

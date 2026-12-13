@@ -144,6 +144,19 @@ const flyScaled = (id: ArticleId, slot: Box) => {
   return Math.abs(slot.width / slot.height / (b.width / b.height) - 1) < 0.03;
 };
 
+/**
+ * The sweep (see `Article.sweep`): how long it takes and on what curve. Even in and out, so the margins are seen
+ * sliding in rather than snapping, as the flight's own curve would have them; home a little quicker, as the flight is.
+ */
+const SWEEP_T = 0.85;
+const SWEEP_EASE = "power3.inOut";
+/** The stage's eight margins, as column and row around its box (1, 1). */
+const CELLS = [
+  [0, 0], [1, 0], [2, 0],
+  [0, 1], [2, 1],
+  [0, 2], [1, 2], [2, 2],
+] as const;
+
 /** The blocks of words in an open article and its bands, top to bottom: each comes in on its own. */
 const BLOCKS = "h1, h2, h3, h4, p, dl, ol, ul, table, figcaption, nav, [data-typed]";
 function blocksIn(roots: (Element | null)[]): HTMLElement[] {
@@ -195,6 +208,9 @@ export default function Stage() {
 
   const mainRef = useRef<HTMLElement>(null);
   const chromeRef = useRef<HTMLDivElement>(null);
+  const sweepRef = useRef<HTMLDivElement>(null);
+  /** The box again, over the globe (z-31): the words' copy slides out in it, over the globe as on the page. */
+  const wordsBoxRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const slotRefs = useRef<Record<ArticleId, RefObject<HTMLDivElement | null>>>({
     globe: { current: null },
@@ -401,6 +417,118 @@ export default function Stage() {
     wordsRef.current = copy;
   }, [layerRefs, dropWords]);
 
+  // --- The sweep -----------------------------------------------------------
+  //
+  // An article that opens by the sweep (the globe) doesn't fade the page out and the stage in. The tier it sits in on
+  // the page (the letter and the globe) is a box, laid over the page, that becomes the stage's square; a still copy
+  // of the letter slides out past the box's left edge as it closes in; and the stage's eight margins, the page's own
+  // ground, slide in from their sides and corners over the rest of the page to meet it, their dashed edges and the
+  // box's making the stage's rules. Once they meet, the real stage takes their place and its words come in. Closing
+  // plays it back. `p` is how far along it is: 0 the page, 1 the stage.
+
+  const sweepState = useRef({
+    p: 0,
+    from: { top: 0, left: 0, width: 0, height: 0 } as Box,
+    at: { top: 0, left: 0, width: 0, height: 0 } as Box,
+    letter: null as HTMLElement | null,
+    off: [] as [number, number][],
+  });
+
+  /** Lay the sweep out at `p`. */
+  const drawSweep = useCallback(() => {
+    const el = sweepRef.current;
+    if (!el) return;
+    const s = sweepState.current;
+    const b = stageOf("globe");
+    const p = s.p;
+    const mix = (a: number, z: number) => a + (z - a) * p;
+    const left = mix(s.from.left, b.left);
+    const top = mix(s.from.top, b.top);
+    const at = {
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${mix(s.from.width, b.width)}px`,
+      height: `${mix(s.from.height, b.height)}px`,
+    };
+    Object.assign(el.querySelector<HTMLElement>("[data-sweep-box]")!.style, at);
+    Object.assign(wordsBoxRef.current!.style, at);
+    if (s.letter) {
+      const x = s.at.left - left - p * s.from.width * 1.02;
+      s.letter.style.transform = `translate(${x.toFixed(2)}px, ${(s.at.top - top).toFixed(2)}px)`;
+    }
+    el.querySelectorAll<HTMLElement>("[data-cell]").forEach((cell, k) => {
+      const [dx, dy] = s.off[k] ?? [0, 0];
+      cell.style.transform = `translate(${((1 - p) * dx).toFixed(2)}px, ${((1 - p) * dy).toFixed(2)}px)`;
+    });
+  }, []);
+
+  /** Put the sweep over the page at `p`: the box from the tier as it is now, the margins, the letter's copy. */
+  const startSweep = useCallback(
+    (p: number) => {
+      const el = sweepRef.current;
+      const main = mainRef.current;
+      if (!el || !main) return;
+      const s = sweepState.current;
+      const b = stageOf("globe");
+      const lead = main.querySelector<HTMLElement>("[data-lead]");
+      const letter = main.querySelector<HTMLElement>("[data-letter]");
+      s.p = p;
+      s.from = lead ? box(lead.getBoundingClientRect()) : b;
+      // The margins, each in its place around the stage's box, and where it comes in from: off the screen past its
+      // own side or corner.
+      const xs = [0, b.left, b.left + b.width, window.innerWidth];
+      const ys = [0, b.top, b.top + b.height, window.innerHeight];
+      s.off = [];
+      el.querySelectorAll<HTMLElement>("[data-cell]").forEach((cell, k) => {
+        const [c, r] = CELLS[k];
+        const w = xs[c + 1] - xs[c];
+        const h = ys[r + 1] - ys[r];
+        Object.assign(cell.style, { left: `${xs[c]}px`, top: `${ys[r]}px`, width: `${w}px`, height: `${h}px` });
+        s.off.push([c === 0 ? -w : c === 2 ? w : 0, r === 0 ? -h : r === 2 ? h : 0]);
+      });
+      s.letter?.remove();
+      s.letter = null;
+      if (letter) {
+        s.at = box(letter.getBoundingClientRect());
+        const copy = letter.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+        copy.removeAttribute("data-letter");
+        copy.inert = true;
+        // Out of the panel its container units would mean the viewport: it keeps the size it has, and its words
+        // don't rise in again.
+        copy.style.fontSize = getComputedStyle(letter).fontSize;
+        copy.querySelectorAll<HTMLElement>("*").forEach((n) => (n.style.animation = "none"));
+        Object.assign(copy.style, {
+          position: "absolute",
+          left: "0px",
+          top: "0px",
+          width: `${s.at.width}px`,
+          height: `${s.at.height}px`,
+          margin: "0",
+        });
+        wordsBoxRef.current!.appendChild(copy);
+        s.letter = copy;
+        letter.style.visibility = "hidden";
+      }
+      el.style.visibility = "visible";
+      wordsBoxRef.current!.style.visibility = "visible";
+      drawSweep();
+    },
+    [drawSweep]
+  );
+
+  /** Take the sweep off the page and give the page its letter back. */
+  const endSweep = useCallback(() => {
+    const s = sweepState.current;
+    s.letter?.remove();
+    s.letter = null;
+    if (sweepRef.current) sweepRef.current.style.visibility = "hidden";
+    if (wordsBoxRef.current) wordsBoxRef.current.style.visibility = "hidden";
+    const letter = mainRef.current?.querySelector<HTMLElement>("[data-letter]");
+    if (letter) letter.style.visibility = "";
+  }, []);
+  const sweeping = () => sweepRef.current?.style.visibility === "visible";
+
   // --- Timelines -----------------------------------------------------------
 
   /**
@@ -416,6 +544,98 @@ export default function Stage() {
     if (parts) t.parts = [];
     if (blocks) t.blocks = [];
   }, []);
+
+  /** The words of an open article and its bands, found as they're laid out, in a block at a time. */
+  const wordsIn = useCallback((roots: HTMLElement[], delay: number) => {
+    const blocks = blocksIn(roots);
+    touched.current.blocks = blocks;
+    gsap.fromTo(
+      blocks,
+      { autoAlpha: 0, y: 8 },
+      {
+        autoAlpha: 1,
+        y: 0,
+        duration: T.words,
+        ease: "power2.out",
+        stagger: Math.min(0.04, 0.3 / Math.max(1, blocks.length)),
+        delay,
+      }
+    );
+  }, []);
+
+  /** The sweep's open (see The sweep): the stage stays out of sight until the margins have met the box. */
+  const buildSweepOpen = useCallback(
+    (id: ArticleId) => {
+      const main = mainRef.current!;
+      const layer = layerRefs[id].current!;
+      const chrome = chromeRef.current!;
+      const slotBox = box(slotRefs[id].current!.getBoundingClientRect());
+      const from = sweeping() ? sweepState.current.p : 0;
+      chrome.style.visibility = "visible";
+      placeStage(id);
+      const b = stageOf(id);
+      for (const el of backdrops.current.values()) gsap.set(el, { autoAlpha: 0 });
+      touched.current.parts = [layer, chrome];
+      gsap.set(chrome, { opacity: 0 });
+      startSweep(from);
+      const tl = gsap.timeline({
+        paused: true,
+        onComplete: () => {
+          if (openRef.current !== id) return;
+          main.style.visibility = "hidden";
+          endSweep();
+          clearTouched(true, false);
+          wordsIn([layer, chrome], 0);
+        },
+      });
+      tl.call(() => void (openRef.current === id && setLandedId(id)), undefined, 0);
+      tl.fromTo(
+        layer,
+        boxTransform(slotBox, b),
+        { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: SWEEP_T, ease: SWEEP_EASE },
+        0
+      );
+      tl.to(sweepState.current, { p: 1, duration: SWEEP_T, ease: SWEEP_EASE, onUpdate: drawSweep }, 0);
+      return tl;
+    },
+    [layerRefs, slotRefs, placeStage, startSweep, endSweep, drawSweep, clearTouched, wordsIn]
+  );
+
+  /** The sweep's close: the margins and the box take the stage's place at once and play the open back. */
+  const buildSweepClose = useCallback(
+    (id: ArticleId) => {
+      const layer = layerRefs[id].current!;
+      const chrome = chromeRef.current!;
+      const slotBox = box(slotRefs[id].current!.getBoundingClientRect());
+      const b = stageOf(id);
+      const from = sweeping() ? sweepState.current.p : 1;
+      placeHome(id);
+      touched.current.parts = [layer, chrome];
+      gsap.set(chrome, { opacity: 0 });
+      startSweep(from);
+      const backdrop = backdrops.current.get(id);
+      const tl = gsap.timeline({
+        onComplete: () => {
+          if (openRef.current) return;
+          chrome.style.visibility = "hidden";
+          endSweep();
+          dropWords();
+          clearTouched();
+          placeAll();
+          // Still pointed at, its backdrop goes back to previewing in the slot.
+          if (backdrop && hoveredRef.current === id) {
+            windowOnSlot(id);
+            gsap.set(backdrop, { autoAlpha: 1, "--backdrop": BACKDROP.preview });
+          }
+        },
+      });
+      const t = SWEEP_T / T.closeSpeed;
+      tl.fromTo(layer, boxTransform(b, slotBox), { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: t, ease: SWEEP_EASE }, 0);
+      tl.to(sweepState.current, { p: 0, duration: t, ease: SWEEP_EASE, onUpdate: drawSweep }, 0);
+      return tl;
+    },
+    [layerRefs, slotRefs, placeHome, placeAll, startSweep, endSweep, drawSweep, clearTouched, dropWords, windowOnSlot]
+  );
 
   /**
    * The open, built from wherever the article is. Paused; the caller plays it. Only the art travels, from its slot
@@ -454,33 +674,14 @@ export default function Stage() {
       });
       tl.call(() => void (openRef.current === id && setLandedId(id)), undefined, 0);
       // The words, found once the stage is placed and held back before React shows them.
-      tl.call(
-        () => {
-          const blocks = blocksIn([layer, chrome]);
-          touched.current.blocks = blocks;
-          gsap.fromTo(
-            blocks,
-            { autoAlpha: 0, y: 8 },
-            {
-              autoAlpha: 1,
-              y: 0,
-              duration: T.words,
-              ease: "power2.out",
-              stagger: Math.min(0.04, 0.3 / Math.max(1, blocks.length)),
-              delay: T.wordsAt,
-            }
-          );
-        },
-        undefined,
-        0.001
-      );
+      tl.call(() => wordsIn([layer, chrome], T.wordsAt), undefined, 0.001);
       tl.to(main, { opacity: 0, duration: T.fade, ease: "power1.out" }, 0);
       tl.fromTo(ground, { opacity: 0 }, { opacity: 1, duration: T.fade, ease: "power1.inOut" }, 0);
       if (state) tl.add(Flip.from(state, { duration: T.fly, ease: EASE.travel }), 0);
       else tl.fromTo(layer, boxTransform(slotBox, b), { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: T.fly }, 0);
       return tl;
     },
-    [layerRefs, slotRefs, placeStage, clearTouched]
+    [layerRefs, slotRefs, placeStage, clearTouched, wordsIn]
   );
 
   /** The close, from the stage back home: the art flies back to its slot as the page fades in over the stage. */
@@ -589,12 +790,13 @@ export default function Stage() {
         setSides(true);
 
         if (instant) {
+          endSweep();
           placeAll();
           for (const [id, el] of backdrops.current) {
             raiseBackdrop(el, id === openId);
             gsap.set(
               el,
-              id === openId
+              id === openId && !ARTICLES[id].sweep
                 ? {
                     clipPath: INSET_NONE,
                     autoAlpha: 1,
@@ -608,8 +810,14 @@ export default function Stage() {
           setLandedId(openId);
           return;
         }
-        tlRef.current = buildOpen(openId).play();
-        sfx.sweep(true, T.fly);
+        if (ARTICLES[openId].sweep) {
+          tlRef.current = buildSweepOpen(openId).play();
+          sfx.sweep(true, SWEEP_T);
+        } else {
+          endSweep();
+          tlRef.current = buildOpen(openId).play();
+          sfx.sweep(true, T.fly);
+        }
       } else {
         setLandedId(null);
         html.style.overflow = "";
@@ -617,6 +825,7 @@ export default function Stage() {
         main.style.visibility = "";
 
         if (instant || !prev) {
+          endSweep();
           placeAll();
           for (const el of backdrops.current.values()) {
             raiseBackdrop(el, false);
@@ -625,8 +834,14 @@ export default function Stage() {
           chrome.style.visibility = "hidden";
           return;
         }
-        tlRef.current = buildClose(prev);
-        sfx.sweep(false, T.fly / T.closeSpeed);
+        if (ARTICLES[prev].sweep) {
+          tlRef.current = buildSweepClose(prev);
+          sfx.sweep(false, SWEEP_T / T.closeSpeed);
+        } else {
+          endSweep();
+          tlRef.current = buildClose(prev);
+          sfx.sweep(false, T.fly / T.closeSpeed);
+        }
       }
     },
     { dependencies: [openId], scope: rootRef }
@@ -638,6 +853,29 @@ export default function Stage() {
       <LiveIcon />
       <Newspaper mainRef={mainRef} slotRefs={slotRefs} onOpen={open} />
       <StageChrome chromeRef={chromeRef} article={staged} live={sides} onClose={close} />
+      {/* The sweep (see The sweep): the stage's margins and the box, over the page while the globe opens or closes.
+          Each margin draws its dashed edges that run on past the box; the box draws its own. */}
+      <div ref={sweepRef} aria-hidden className="pointer-events-none invisible fixed inset-0 z-[25]">
+        {CELLS.map(([c, r]) => (
+          <div
+            key={`${c},${r}`}
+            data-cell
+            className="absolute border-dashed border-rule bg-ink will-change-transform"
+            style={{
+              borderRightWidth: c === 0 && r !== 1 ? 1 : 0,
+              borderLeftWidth: c === 2 && r !== 1 ? 1 : 0,
+              borderBottomWidth: r === 0 && c !== 1 ? 1 : 0,
+              borderTopWidth: r === 2 && c !== 1 ? 1 : 0,
+            }}
+          />
+        ))}
+        <div data-sweep-box className="absolute overflow-hidden border border-dashed border-rule bg-ink" />
+      </div>
+      <div
+        ref={wordsBoxRef}
+        aria-hidden
+        className="pointer-events-none invisible fixed z-[31] overflow-hidden border border-transparent"
+      />
       {ARTICLE_IDS.map((id) => {
         const field = ARTICLES[id].backdrop;
         if (!field) return null;
@@ -662,10 +900,9 @@ export default function Stage() {
         layerRef={layerRefs.globe}
         open={openId === "globe"}
         staged={staged.id === "globe"}
-        ring
+        ring={false}
         covered={landedId !== null && landedId !== "globe"}
         onOpen={() => open("globe")}
-        onHover={(on) => hover("globe", on)}
         href={ARTICLES.globe.route}
       >
         <GlobeCanvas />

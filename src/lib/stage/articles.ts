@@ -31,6 +31,13 @@ export interface Article {
    * so its layout moves with the box.
    */
   scales?: boolean;
+  /**
+   * Opens by the sweep (Dec 12, from the /redesign draft): the box the art sits in on the page becomes the stage's
+   * square, the words beside it slide out past its edge, and the stage's margins slide in from their sides and corners
+   * to meet it, carrying its rules. The stage around it stays bare: no side fields (and the globe has no backdrop,
+   * nor a hover ring on the page, since Dec 12).
+   */
+  sweep?: boolean;
 }
 
 export const ARTICLES: Record<ArticleId, Article> = {
@@ -41,9 +48,9 @@ export const ARTICLES: Record<ArticleId, Article> = {
     controls: "Scroll",
     touch: "Drag to turn · Pinch to zoom",
     credit: "Cables: TeleGeography, CC BY-SA · Towers: OpenCelliD, CC BY-SA 4.0",
-    backdrop: "crate",
     title: "Globe — Avi Yadava",
     scales: true,
+    sweep: true,
   },
   watch: {
     id: "watch",
