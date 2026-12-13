@@ -271,7 +271,8 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
   const pt: Projected = { x: 0, y: 0, visible: false }, cdir = [0, 0, 0];
   const chosen = new Int32Array(6).fill(-1), score = new Float32Array(256), placed = new Float32Array(96);
   const top12 = new Int32Array(12).fill(-1);
-  let down: { x: number; y: number } | null = null;
+  // A press, and whether it began on the page's globe (`tile`) and has since moved past a click's slop.
+  let down: { x: number; y: number; tile: boolean; moved: boolean } | null = null;
   const facingOf = (lat: number, lon: number) => {
     const a = lat * RAD, b = lon * RAD, c = Math.cos(a);
     return c * Math.cos(b) * cdir[0] + Math.sin(a) * cdir[1] - c * Math.sin(b) * cdir[2];
@@ -454,7 +455,7 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
     return [((e.clientX - r.left) / r.width) * cam.width, ((e.clientY - r.top) / r.height) * cam.height];
   };
   function onDown(e: PointerEvent) {
-    down = { x: e.clientX, y: e.clientY };
+    down = { x: e.clientX, y: e.clientY, tile: !S.stage, moved: false };
   }
   function onUp(e: PointerEvent) {
     if (S.stage && down && e.pointerType !== "mouse" && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) {
@@ -465,13 +466,22 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
     seen.lat = NaN; // pick the labels again where the drag left the globe
     stage.requestFrame();
   }
+  /** Where a resting mouse is over the open globe (canvas CSS px): the turn carries cities under it. */
+  let pointer: [number, number] | null = null;
   function onMove(e: PointerEvent) {
+    if (down && !down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 8) down.moved = true;
     if (e.pointerType !== "mouse" || !S.stage) return;
-    if (e.buttons) return net?.setHover(-1);
-    const [x, y] = local(e);
-    hoverAt(x, y);
+    if (e.buttons) {
+      pointer = null;
+      return net?.setHover(-1);
+    }
+    pointer = local(e) as [number, number];
+    hoverAt(pointer[0], pointer[1]);
   }
-  const onLeave = () => net?.setHover(-1);
+  const onLeave = () => {
+    pointer = null;
+    net?.setHover(-1);
+  };
 
   S.stage = !isOpen(); // so that setMode applies the first mode in full
   setMode();
@@ -505,14 +515,20 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
       net.st.clock = S.clock;
       net.st.packets = running();
     }
-    // The idle turn, as the first globe had it: stops under a drag or a hovered city, back a second after, eased in.
+    // The idle turn, as the first globe had it: stops under a drag, back a second after, eased in. It no longer stops
+    // for a hovered city (Dec 13): the city under a still mouse is picked again as the turn carries it away.
+    // A press on the page's globe is a click that opens it until it moves, so it leaves the turn going (it stopped
+    // the turn for the whole opening, Dec 13); on the stage a press catches the globe at once.
+    const grabbed = down ? !down.tile || down.moved : controls.dragging;
     const dts = Math.min(0.1, Math.max(0, (frame.now - S.lastFrame) / 1000));
-    if (spin.paused || controls.dragging || down || (net && net.st.hover >= 0)) {
+    if (spin.paused || grabbed) {
       spin.v = 0;
       spin.held = frame.now;
     } else if (running() && frame.now - spin.held > SPIN_RESUME_MS) {
       spin.v += (SPIN - spin.v) * Math.min(1, dts * 0.6);
       cam.lon -= spin.v * dts;
+      if (!S.stage) pointer = null;
+      else if (pointer && spin.v) hoverAt(pointer[0], pointer[1]);
     }
     tieTheme();
     placeLabels();
