@@ -69,7 +69,7 @@
 
 /*
  * A post's body, Markdown rendered by src/lib/log/markdown.ts. Newsreader at
- * the site's reading size; Instrument Serif only for the section headings;
+ * the site's reading size; the headline serif only for the section headings;
  * mono for the small ones and for code. The same tokens as the page, so light
  * mode is free.
  */

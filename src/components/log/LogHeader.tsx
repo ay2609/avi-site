@@ -13,8 +13,8 @@ const LINK = `${HIT} transition-colors`;
  * which goes home with the front page sliding back in (typing "blog" on the
  * front page slides the other way, see BlogKeys); "Log", which goes to the newest
  * posts; and a row of Archive, RSS and the light/dark switch. The log's own links are plain
- * anchors: the pages are made by the Worker from the log's database (worker/site/), so each is a full load. No Instrument
- * Serif here — the posts' own titles are the only large type on the page.
+ * anchors: the pages are made by the Worker from the log's database (worker/site/), so each is a full load. No headline
+ * serif here — the posts' own titles are the only large type on the page.
  * `here` lights the row's link for the page you're on.
  */
 export default function LogHeader({ here }: { here?: "archive" }) {

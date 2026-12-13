@@ -6,21 +6,22 @@ export const LABEL =
 export const DATA = "font-mono-ui text-[11px] uppercase tracking-[0.12em]";
 
 /**
- * How wide a line of Instrument Serif capitals is, in em, at the tracking the
- * headlines use — most caps sit near 0.6em, with W and M much wider and I much
+ * How wide a line of the headline serif's capitals is, in em, at the tracking the
+ * headlines use — most caps sit near 0.57em, with W and M much wider and I much
  * narrower. Sizes text in `cqw` to fit its container without per-word tuning.
+ * (Instrument Serif's figures times 0.95: condensed Roboto Serif sets about 5% narrower.)
  */
 const ADVANCE: Record<string, number> = {
-  " ": 0.26,
-  I: 0.3,
-  J: 0.45,
-  L: 0.52,
-  M: 0.85,
-  W: 0.9,
+  " ": 0.25,
+  I: 0.28,
+  J: 0.43,
+  L: 0.49,
+  M: 0.81,
+  W: 0.86,
 };
 
 export function advance(text: string): number {
-  return [...text.toUpperCase()].reduce((sum, ch) => sum + (ADVANCE[ch] ?? 0.6), 0);
+  return [...text.toUpperCase()].reduce((sum, ch) => sum + (ADVANCE[ch] ?? 0.57), 0);
 }
 
 /**

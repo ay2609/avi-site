@@ -44,7 +44,7 @@ const TITLES = {
 const LONGEST = Math.max(...Object.values(TITLES).map(advance)).toFixed(3);
 const TITLE_SIZE = `clamp(1.5rem, calc((100cqw - 104px) / ${LONGEST}), 4rem)`;
 
-/** Body copy, in the text face — Instrument Serif is for titles only. */
+/** Body copy, in the text face — the headline serif is for titles only. */
 const PROSE = "font-text-ui text-[1.125rem] leading-[1.6] text-bone";
 
 /** A link inside prose: a dashed hairline under it, solid bone on hover. */

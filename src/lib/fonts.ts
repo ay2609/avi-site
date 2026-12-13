@@ -1,9 +1,14 @@
-import { IBM_Plex_Mono, Instrument_Serif, Newsreader } from "next/font/google";
+import { IBM_Plex_Mono, Newsreader } from "next/font/google";
 import localFont from "next/font/local";
 
-/** Masthead, headlines and the contact address. Titles only — too tall to read in. */
-export const serif = Instrument_Serif({
-  subsets: ["latin"],
+/**
+ * Masthead, headlines and the contact address. Titles only — too tall to read in. Roboto Serif (OFL, licence beside
+ * the file) cut to one static instance: narrowest width (wdth 50), display optical size (opsz 144), Light (wght 300),
+ * Latin only. Baked rather than set with font-variation-settings so every var(--font-serif) gets the same cut.
+ * Declared as 400 so the log's and editor's normal-weight headings take it as it is, with nothing synthesised.
+ */
+export const serif = localFont({
+  src: "../fonts/roboto-serif/RobotoSerif-Condensed-Light.woff2",
   display: "swap",
   weight: "400",
   variable: "--font-serif",
