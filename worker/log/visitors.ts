@@ -8,7 +8,7 @@ import { empty, fail, json, type Ctx } from "./http";
 
 const FP_RE = /^[0-9a-f]{28}$/;
 
-/** GET /api/log/visitors — the 500 most recently seen, newest first. */
+/** GET /api/log/visitors — the 500 most recently seen, newest first, each with every address it has used. */
 export async function list({ db }: Ctx): Promise<Response> {
   const { results } = await db
     .prepare(
@@ -20,10 +20,20 @@ export async function list({ db }: Ctx): Promise<Response> {
            json_extract(data, '$.screen.pixelRatio') AS screen,
          json_extract(data, '$.locale.timeZone') AS tz,
          json_extract(data, '$.lsid') AS lsid,
-         json_extract(data, '$.server.cf.asOrganization') AS network
+         json_extract(data, '$.server.cf.asOrganization') AS network,
+         json_extract(data, '$.server.cf.timezone') AS ip_tz,
+         json_extract(data, '$.screen.colorDepth') AS depth,
+         json_extract(data, '$.navigator.maxTouchPoints') AS touch_points
        FROM visitors ORDER BY last_seen DESC LIMIT 500`,
     )
-    .all();
+    .all<{ fp: string; ip: string; ips?: string[] }>();
+  // Every address each visitor has come from, so the dashboard can tie one machine's browsers together.
+  const seen = await db
+    .prepare("SELECT DISTINCT fp, ip FROM visits WHERE fp IN (SELECT fp FROM visitors ORDER BY last_seen DESC LIMIT 500)")
+    .all<{ fp: string; ip: string }>();
+  const ips = new Map<string, Set<string>>();
+  for (const r of seen.results) (ips.get(r.fp) ?? ips.set(r.fp, new Set()).get(r.fp)!).add(r.ip);
+  for (const v of results) v.ips = [...(ips.get(v.fp) ?? []), v.ip].filter((x, i, a) => a.indexOf(x) === i);
   const totals = await db
     .prepare("SELECT COUNT(*) AS visitors, COALESCE(SUM(visits), 0) AS visits FROM visitors")
     .first<{ visitors: number; visits: number }>();
