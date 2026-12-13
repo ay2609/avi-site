@@ -1,7 +1,8 @@
 /**
  * The globe's guestbook, on the reader's side: the signatures (GET /api/guestbook, worker/guestbook/), the signing,
  * and which one is pointed at. The globe is all there is of it (engine.ts, marks.ts): a click sets a mark, a line is
- * typed at it, and the marks read themselves out as the globe turns. Where there is no API (a static preview,
+ * typed at it, and the marks read themselves out as the globe turns. One signature a person: a browser that has
+ * signed sets no more marks (the Worker holds it to that with a cookie). Where there is no API (a static preview,
  * `next dev`) it stays "off" and a click sets nothing.
  */
 
@@ -53,6 +54,14 @@ function mine(): string[] {
   }
 }
 
+/** Whether this browser has signed already: one signature a person. */
+export const hasSigned = () => mine().length > 0;
+const remember = (id: string) => {
+  try {
+    localStorage.setItem(MINE, JSON.stringify([...mine(), id].slice(-20)));
+  } catch {}
+};
+
 type Raw = Omit<Signature, "mine" | "turn">;
 const isRaw = (e: unknown): e is Raw => {
   const r = e as Raw;
@@ -94,6 +103,7 @@ const REASONS: Record<string, string> = {
   "no-links": "No links, please",
   unkind: "Kinder words, please",
   "too-many": "That's enough for today. Thank you",
+  signed: "You've signed already. Thank you",
 };
 const FAILED = "That didn't go through";
 
@@ -106,12 +116,11 @@ export async function signGuestbook(line: string, name: string, lat: number, lon
       body: JSON.stringify({ line, name, lat, lon, website }),
     });
     const body = await res.json().catch(() => null);
+    if (body?.error === "signed") remember("signed"); // the Worker knows this browser, though its own note was lost
     if (!res.ok) return REASONS[body?.error] ?? FAILED;
     const entry = body?.entry;
     if (!isRaw(entry)) return null;
-    try {
-      localStorage.setItem(MINE, JSON.stringify([...mine(), entry.id].slice(-20)));
-    } catch {}
+    remember(entry.id);
     set({ entries: arrange([entry, ...state.entries.filter((e) => e.id !== entry.id)]), active: entry.id });
     return null;
   } catch {

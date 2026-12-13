@@ -5,7 +5,9 @@
  * request came from is stored.
  *
  * Signing is kept honest by small things: the Origin check, short limits, no links, a few words refused, a hidden
- * field only a robot fills, and two throttles (one per address, hashed, and one for everyone). The owner takes a
+ * field only a robot fills, and two throttles (one per address, hashed, and one for everyone). One signature a
+ * person: signing leaves a cookie that says only that this browser has signed, and a browser that carries it is
+ * turned away (an address is no person: a campus shares one, so it keeps its looser count). The owner takes a
  * signature off through the log's API (DELETE /api/log/guestbook/<id>, with the log's session; see `remove`).
  */
 
@@ -17,6 +19,7 @@ const MAX_LIST = 400; // the newest; the globe would be all marks past that
 const MAX_BODY = 4 * 1024;
 const PER_VISITOR = 3, VISITOR_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PER_EVERYONE = 40, EVERYONE_WINDOW_MS = 60 * 60 * 1000;
+const SIGNED = "guestbook", SIGNED_SECONDS = 10 * 365 * 24 * 60 * 60; // the cookie a signature leaves
 
 type Row = { id: string; name: string; line: string; lat: number; lon: number; created: number };
 
@@ -65,11 +68,12 @@ async function list(db: D1): Promise<Response> {
   return json({ entries: rows.results.map(entryOf) });
 }
 
-/** POST /api/guestbook { line, name?, lat, lon } — sign it. 201 with the signature as it was kept. */
-async function sign(request: Request, env: Env, db: D1): Promise<Response> {
+/** POST /api/guestbook { line, name?, lat, lon } — sign it, once. 201 with the signature as it was kept. */
+async function sign(request: Request, env: Env, db: D1, url: URL): Promise<Response> {
   const body = await readJson(request, MAX_BODY);
   // The field's hidden twin: a person never sees it, so whatever fills it is thanked and forgotten.
   if (typeof body.website === "string" && body.website) return json({ entry: null }, 201);
+  if (/(?:^|;\s*)guestbook=1(?:;|$)/.test(request.headers.get("cookie") ?? "")) throw fail(409, "signed");
   const line = words(body.line, MAX_LINE), name = words(body.name, MAX_NAME, true);
   const lat = body.lat, lon = body.lon;
   if (typeof lat !== "number" || typeof lon !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) {
@@ -88,7 +92,9 @@ async function sign(request: Request, env: Env, db: D1): Promise<Response> {
     .prepare("INSERT INTO guestbook (id, name, line, lat, lon, visible, created) VALUES (?, ?, ?, ?, ?, 1, ?)")
     .bind(row.id, row.name, row.line, row.lat, row.lon, row.created)
     .run();
-  return json({ entry: entryOf(row) }, 201);
+  const local = url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
+  const cookie = `${SIGNED}=1; Path=/api/guestbook; Max-Age=${SIGNED_SECONDS}; HttpOnly; SameSite=Strict${local ? "" : "; Secure"}`;
+  return json({ entry: entryOf(row) }, 201, { "set-cookie": cookie });
 }
 
 function tooMany(until: number): HttpError {
@@ -111,7 +117,7 @@ export async function handleGuestbook(request: Request, env: Env): Promise<Respo
     if (url.pathname !== "/api/guestbook") throw fail(404, "not-found");
     checkOrigin(request, url);
     if (request.method === "GET") res = await list(env.DB);
-    else if (request.method === "POST") res = await sign(request, env, env.DB);
+    else if (request.method === "POST") res = await sign(request, env, env.DB, url);
     else throw fail(405, "method-not-allowed");
   } catch (e) {
     if (e instanceof HttpError) {

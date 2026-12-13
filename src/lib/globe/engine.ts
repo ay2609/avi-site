@@ -20,6 +20,7 @@ import { getBend, getTheme, onBendRequest, onTheme, saveBend, setBend } from "@/
 import { createControls } from "./controls";
 import {
   getGuestbook,
+  hasSigned,
   isOwner,
   loadGuestbook,
   lookAt,
@@ -724,7 +725,7 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
       hoverAt(x, y, true);
       if (was || (net && net.st.hover >= 0)) return compose(null);
     }
-    if (book.status !== "ready" || stage.blend !== stage.blendTarget) return;
+    if (book.status !== "ready" || hasSigned() || stage.blend !== stage.blendTarget) return; // one mark a person
     const r = canvas.getBoundingClientRect();
     const p = cam.pick(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
     compose(p);
