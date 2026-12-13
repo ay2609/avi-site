@@ -93,27 +93,35 @@ function Closed({ text }: { text: string }) {
   );
 }
 
-/** The clip: muted, looping, silent. With reduced motion there is no video at all, and the photo stands in. */
+/**
+ * The clip: muted, looping, silent. With reduced motion there is no video at all, and the photo stands in. It loads
+ * nothing until it comes near the screen (the poster stands in till then) and plays only while it's there, so the
+ * front page doesn't spend its first second fetching it, nor decode it unseen.
+ */
 function Clip({ w, h }: { w: number; h: number }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.muted = true;
-    el.play().catch(() => {});
+    const io = new IntersectionObserver(
+      ([e]) => (e.isIntersecting ? el.play().catch(() => {}) : el.pause()),
+      { rootMargin: "300px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
   }, []);
   return (
     <video
       ref={ref}
       muted
       loop
-      autoPlay
       playsInline
-      preload="auto"
+      preload="none"
       poster={CLIP.poster}
       aria-label="A short clip of the camera in use, with its picture on the little screen"
-      width={720}
-      height={1280}
+      width={540}
+      height={960}
       className="block border border-rule object-contain"
       style={{ width: w, height: h }}
     >
