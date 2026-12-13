@@ -26,9 +26,9 @@ const SIDES = [
  * The periphery of an expanded article: the newspaper's grid, grown to the
  * viewport. The article's box is `--sx --sy --sw --sh` (set by the stage);
  * its four edges extend as dashed hairlines to the screen edges, which
- * leaves four bands around it: light and dark, and Esc, above (Nov 4: no kicker), the
- * controls below, and at the sides the front page's isovalues, quieter and flatter (Nov 6). Touch screens get their own words for both: no
- * Esc key to name, and swipes rather than a wheel.
+ * leaves four bands around it: light and dark, and Back, above (Nov 4: no kicker), the
+ * controls below, and at the sides the front page's isovalues, quieter and flatter (Nov 6). Back reads just "Back" (Dec 12: Esc is
+ * still the key, unnamed); touch screens put an arrow before it and get swipes rather than a wheel.
  *
  * Rule geometry is set from JS (see Stage.placeRules). The chrome fades in over
  * the page as the art flies, and its text comes in with the article's words, a
@@ -92,7 +92,6 @@ export default function StageChrome({
             onClick={onClose}
             className={`${HIT} cursor-pointer whitespace-nowrap uppercase text-bone transition-colors hover:text-dim @max-[479px]:ml-auto`}
           >
-            <span className="pointer-coarse:hidden">Esc — </span>
             <span className="hidden pointer-coarse:inline">← </span>
             Back
           </button>
