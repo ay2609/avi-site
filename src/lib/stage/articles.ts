@@ -45,7 +45,7 @@ export const ARTICLES: Record<ArticleId, Article> = {
     id: "globe",
     route: "/globe",
     aspect: 1,
-    controls: "Scroll",
+    controls: "", // nothing said with a mouse (Dec 12: "Scroll" taken off); the wheel still bends it
     touch: "Drag to turn · Pinch to zoom",
     credit: "Cables: TeleGeography, CC BY-SA · Towers: OpenCelliD, CC BY-SA 4.0",
     title: "Globe — Avi Yadava",
