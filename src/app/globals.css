@@ -83,6 +83,14 @@ body {
   color: var(--bone);
 }
 
+/*
+ * Taps are ways in (BlogKeys on the front page: two for the log, three for the pictures; WriterAccess on the log and
+ * the pictures: two for the editor), so a double tap must never zoom. Pinching still does.
+ */
+html {
+  touch-action: manipulation;
+}
+
 * {
   box-sizing: border-box;
 }

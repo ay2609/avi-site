@@ -15,8 +15,8 @@ import { useTypedWord } from "@/lib/typed-word";
  *
  * - `<WriterLink />`: a "Write" label in the header's nav row (on a post, "Edit"), shown only on a device that has
  *   signed in to the editor before (the editor remembers that in localStorage, lib/log/writer.ts).
- * - `<EditKeys />`: typing the letters e d i t, or a long press on the header's "Log" label (`data-log-home`) on a
- *   touch screen, opens the editor — on a post, with that post open for editing. Works for a first visit from a new
+ * - `<EditKeys />`: typing the letters e d i t, a double tap anywhere on the page that isn't a link or a control, or a
+ *   long press on the header's "Log" label (`data-log-home`), both on a touch screen, opens the editor — on a post, with that post open for editing. Works for a first visit from a new
  *   device too: the editor asks for the passphrase and opens the post once you're in.
  *
  * Both take `area="pics"` on the picture diary's pages (PicsHeader), where the editor is /pics/write and a set's
@@ -64,6 +64,14 @@ const WORD = "edit";
 const HOLD_MS = 700;
 /** A finger drifts a little while it holds; past this it's a scroll or a swipe, not a press. */
 const SLOP_PX = 10;
+/** A tap is down and up within this; two taps make a double tap within `TWICE_MS` and `TWICE_PX` of each other. */
+const TAP_MS = 300;
+const TWICE_MS = 350;
+const TWICE_PX = 40;
+
+/** Whether a touch lands on something that does a thing of its own: a link, a control, a field. */
+const active = (t: EventTarget | null) =>
+  t instanceof Element && !!t.closest("a, button, input, textarea, select, label, [contenteditable], [role=button]");
 
 export function EditKeys({ area }: { area?: Area } = {}) {
   const pathname = usePathname();
@@ -108,9 +116,40 @@ export function EditKeys({ area }: { area?: Area } = {}) {
       }
     };
 
+    // A double tap with a finger, anywhere but on a link or a control. (globals.css gives the site
+    // `touch-action: manipulation`, so the browser doesn't spend the double tap on zooming.)
+    let tap: { x: number; y: number; t: number } | null = null;
+    let last: { x: number; y: number; t: number } | null = null;
+    const onTapDown = (e: PointerEvent) => {
+      tap = e.pointerType === "touch" && e.isPrimary && !active(e.target) ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+    };
+    const onTapMove = (e: PointerEvent) => {
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > SLOP_PX) tap = null;
+    };
+    const onTapUp = (e: PointerEvent) => {
+      const t = tap;
+      tap = null;
+      if (!t || e.timeStamp - t.t > TAP_MS) return;
+      if (last && t.t - last.t < TWICE_MS && Math.hypot(t.x - last.x, t.y - last.y) < TWICE_PX) {
+        last = null;
+        go();
+        return;
+      }
+      last = t;
+    };
+    const onTapCancel = () => {
+      tap = null;
+      last = null;
+    };
+
     window.addEventListener("pointerdown", onDown, { passive: true });
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerup", cancel, { passive: true });
+    window.addEventListener("pointerdown", onTapDown, { passive: true });
+    window.addEventListener("pointermove", onTapMove, { passive: true });
+    window.addEventListener("pointerup", onTapUp, { passive: true });
+    window.addEventListener("pointercancel", onTapCancel, { passive: true });
+    window.addEventListener("scroll", onTapCancel, { passive: true, capture: true });
     window.addEventListener("pointercancel", cancel, { passive: true });
     window.addEventListener("scroll", cancel, { passive: true, capture: true });
     window.addEventListener("contextmenu", onMenu);
@@ -120,6 +159,11 @@ export function EditKeys({ area }: { area?: Area } = {}) {
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", cancel);
+      window.removeEventListener("pointerdown", onTapDown);
+      window.removeEventListener("pointermove", onTapMove);
+      window.removeEventListener("pointerup", onTapUp);
+      window.removeEventListener("pointercancel", onTapCancel);
+      window.removeEventListener("scroll", onTapCancel, true);
       window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("scroll", cancel, true);
       window.removeEventListener("contextmenu", onMenu);
