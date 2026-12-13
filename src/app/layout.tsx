@@ -1,6 +1,7 @@
 import "./globals.css";
 import type { Metadata } from "next";
 
+import Visitors from "@/components/Visitors";
 import { mono, monoPlex, serif, text } from "@/lib/fonts";
 import { PREPAINT } from "@/lib/theme/prepaint";
 
@@ -36,7 +37,10 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: PREPAINT }} />
       </head>
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        {children}
+        <Visitors />
+      </body>
     </html>
   );
 }

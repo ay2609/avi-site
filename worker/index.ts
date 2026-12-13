@@ -5,7 +5,8 @@
  * request there for good, path and query kept. Everything else — the
  * canonical host, workers.dev, a local `wrangler dev` — is served as-is, except
  * /api/log/*, the log's editor API (worker/log/), and /log* and /pics*, the public log and the picture diary made
- * from its database (worker/site/), which answer here instead.
+ * from its database (worker/site/), and /api/v and /visitors, the visitor readings and their dashboard
+ * (worker/visitors/), which answer here instead.
  */
 
 import { handleLog } from "./log";
@@ -13,6 +14,7 @@ import type { Env } from "./log/http";
 import { handleSite, isLogPath } from "./site";
 import { isPicsPath } from "./site/pics";
 import type { Ctx } from "./site/respond";
+import { handleVisitors, isVisitorsPath } from "./visitors";
 
 const CANONICAL = "aviyadava.com";
 const MOVED = new Set(["halcyn.dev", "www.halcyn.dev", "www.aviyadava.com"]);
@@ -27,6 +29,7 @@ const worker = {
       return Response.redirect(url.toString(), 301);
     }
     if (url.pathname === "/api/log" || url.pathname.startsWith("/api/log/")) return handleLog(request, env);
+    if (isVisitorsPath(url.pathname)) return handleVisitors(request, env);
     if (isLogPath(url.pathname) || isPicsPath(url.pathname)) return handleSite(request, env, ctx);
     return env.ASSETS.fetch(request);
   },
