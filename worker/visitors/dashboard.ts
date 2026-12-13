@@ -4,6 +4,8 @@
  * sent is untrusted, so it's only ever set as text, never as markup. One inline script, allowed by its hash
  * (worker/visitors/index.ts). Rows carry a "VPN?" flag and a machine tag that joins one computer's browsers (both guesses,
  * worked out here from the list). "Ignore this device" sets a flag the collector reads, so the owner's own visits stop.
+ * Above the visitors, the globe's guestbook: every signature, newest first, each with a Remove that takes it off the
+ * globe (it stays here, struck through, with a Put back), from /api/log/guestbook.
  */
 
 export const DASHBOARD_HTML = `<!doctype html>
@@ -32,9 +34,19 @@ pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inh
 table.visits { width: auto; min-width: 0; margin: 4px 0; }
 .visits td { border: 0; padding: 1px 12px 1px 0; }
 #msg { margin: 30px 0; }
+h2 { font-size: 13px; margin: 0 0 6px; font-weight: 600; }
+h2 span { font-weight: 400; margin-left: 10px; }
+#book { margin-bottom: 28px; }
+#gb { min-width: 0; }
+#gb td { padding-right: 8px; }
+@media (max-width: 600px) { #gb .where { display: none; } }
+#gb tr.off td.wide, #gb tr.off td.who { text-decoration: line-through; color: var(--dim); }
 </style></head>
 <body>
 <header><h1>Visitors</h1><span id="totals" class="dim"></span><button id="ignore"></button><button id="reload">Reload</button></header>
+<section id="book"><h2>Guestbook<span id="gbn" class="dim"></span></h2>
+<div class="wrap"><table id="gb" hidden><thead><tr><th>Signed</th><th>Name</th><th>Line</th><th class="where">Where</th><th></th></tr></thead><tbody></tbody></table></div></section>
+<h2>Visitors</h2>
 <div id="msg" class="dim">Loading…</div>
 <div class="wrap"><table id="t" hidden><thead><tr>
 <th>Visitor</th><th>Machine</th><th>Last seen</th><th>First seen</th><th>Visits</th><th>Place</th><th>Network</th><th>Device</th><th>GPU</th><th>Screen</th><th>Last page</th><th>IP</th>
@@ -172,7 +184,38 @@ table.visits { width: auto; min-width: 0; margin: 4px 0; }
     );
   }
 
-  $("#reload").onclick = load;
+  // The globe's guestbook. Remove takes a signature off the globe and keeps it here; Put back returns it.
+  async function book() {
+    const res = await fetch("/api/log/guestbook", { credentials: "same-origin" });
+    if (!res.ok) { $("#gbn").textContent = res.status === 401 ? "signed out" : "couldn't load (" + res.status + ")"; return; }
+    const { entries } = await res.json();
+    const shown = entries.filter((e) => e.visible).length;
+    $("#gbn").textContent = shown + " on the globe" + (entries.length > shown ? " · " + (entries.length - shown) + " removed" : "");
+    const body = $("#gb tbody");
+    body.replaceChildren();
+    for (const e of entries) {
+      const tr = el("tr", null, e.visible ? "" : "off");
+      const where = Math.abs(e.lat).toFixed(1) + (e.lat < 0 ? "°S " : "°N ") + Math.abs(e.lon).toFixed(1) + (e.lon < 0 ? "°W" : "°E");
+      tr.append(el("td", when(e.at)), el("td", e.name || "—", "who"), el("td", e.line, "wide"), el("td", where, "where"));
+      tr.children[0].title = new Date(e.at).toString() + "\\nid " + e.id;
+      const act = el("button", e.visible ? "Remove" : "Put back");
+      act.onclick = async () => {
+        act.disabled = true;
+        const url = "/api/log/guestbook/" + encodeURIComponent(e.id) + (e.visible ? "" : "/restore");
+        const r = await fetch(url, { method: e.visible ? "DELETE" : "POST", credentials: "same-origin" });
+        if (r.ok) book(); else { act.disabled = false; act.textContent = "Failed (" + r.status + ")"; }
+      };
+      const td = el("td");
+      td.append(act);
+      tr.append(td);
+      body.append(tr);
+    }
+    $("#gb").hidden = entries.length === 0;
+    if (!entries.length) $("#gbn").textContent = "nobody has signed yet";
+  }
+
+  $("#reload").onclick = () => { load(); book(); };
+  book().catch(() => { $("#gbn").textContent = "couldn't load"; });
   load().catch(() => { $("#msg").textContent = "Couldn't load."; });
 })();
 </script>

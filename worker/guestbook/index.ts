@@ -8,7 +8,8 @@
  * field only a robot fills, and two throttles (one per address, hashed, and one for everyone). One signature a
  * person: signing leaves a cookie that says only that this browser has signed, and a browser that carries it is
  * turned away (an address is no person: a campus shares one, so it keeps its looser count). The owner takes a
- * signature off through the log's API (DELETE /api/log/guestbook/<id>, with the log's session; see `remove`).
+ * signature off through the log's API (DELETE /api/log/guestbook/<id>, with the log's session; see `remove`), and
+ * reads the whole book there, taken-off ones too, and puts one back (`all`, `restore`): the /visitors page's list.
  */
 
 import { checkOrigin, countAttempt, hex, sha256 } from "../log/auth";
@@ -105,6 +106,22 @@ function tooMany(until: number): HttpError {
 export async function remove({ db }: Ctx, [id]: string[]): Promise<Response> {
   if (!ID_RE.test(id)) throw fail(404, "not-found");
   const done = await db.prepare("UPDATE guestbook SET visible = 0 WHERE id = ? AND visible = 1").bind(id).run();
+  if (!done.meta.changes) throw fail(404, "not-found");
+  return empty();
+}
+
+/** GET /api/log/guestbook (signed in) — every signature, the ones taken off too, newest first. */
+export async function all({ db }: Ctx): Promise<Response> {
+  const rows = await db
+    .prepare("SELECT id, name, line, lat, lon, visible, created FROM guestbook ORDER BY created DESC LIMIT 1000")
+    .all<Row & { visible: number }>();
+  return json({ entries: rows.results.map((r) => ({ ...entryOf(r), visible: r.visible === 1 })) });
+}
+
+/** POST /api/log/guestbook/<id>/restore (signed in) — a signature taken off goes back on the globe. */
+export async function restore({ db }: Ctx, [id]: string[]): Promise<Response> {
+  if (!ID_RE.test(id)) throw fail(404, "not-found");
+  const done = await db.prepare("UPDATE guestbook SET visible = 1 WHERE id = ? AND visible = 0").bind(id).run();
   if (!done.meta.changes) throw fail(404, "not-found");
   return empty();
 }

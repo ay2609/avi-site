@@ -56,6 +56,8 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/visitors$/, visitors.list],
   ["GET", /^\/visitors\/([^/]+)$/, visitors.get],
   ["DELETE", /^\/visitors\/([^/]+)$/, visitors.remove],
+  ["GET", /^\/guestbook$/, guestbook.all],
+  ["POST", /^\/guestbook\/([^/]+)\/restore$/, guestbook.restore],
   ["DELETE", /^\/guestbook\/([^/]+)$/, guestbook.remove],
   ["GET", /^\/export$/, backup.dump],
   ["GET", /^\/backup$/, backup.dump],
