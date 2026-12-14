@@ -52,6 +52,16 @@ export function getBend(): number {
   return bend;
 }
 
+/**
+ * The bend a new globe starts from: where the last one left it, unless the theme has changed to the other side
+ * since, with no globe there to follow it (the switch on the log, or a page left mid-bend), then that side's end.
+ */
+export function startBend(): number {
+  const b = getBend();
+  if (typeof window !== "undefined" && b >= FLIP !== (getTheme() === "light")) bend = initialBend();
+  return getBend();
+}
+
 export function setBend(next: number): void {
   const prev = getBend();
   bend = next;

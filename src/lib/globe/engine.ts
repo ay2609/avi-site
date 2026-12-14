@@ -15,7 +15,7 @@
  * screen, under another article or in a hidden tab.
  */
 import { LABEL } from "@/components/furniture";
-import { getBend, getTheme, onBendRequest, onTheme, saveBend, setBend } from "@/lib/theme/light";
+import { getTheme, onBendRequest, onTheme, saveBend, setBend, startBend } from "@/lib/theme/light";
 
 import { createControls } from "./controls";
 import {
@@ -277,7 +277,7 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
   over.setAttribute("aria-hidden", "true");
   host.append(canvas, over);
 
-  const stage = createStage(canvas, { lat: 40, lon: -20, blend: getBend(), time: opts.time ?? null });
+  const stage = createStage(canvas, { lat: 40, lon: -20, blend: startBend(), time: opts.time ?? null });
   const cam = stage.camera, layer = host.closest<HTMLElement>("[data-layer]");
   const t0 = performance.now();
   const S = { clock: 37, stage: false, zoomGoal: 1, timer: 0, lastFrame: 0, first: false, disposed: false,
