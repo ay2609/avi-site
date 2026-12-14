@@ -15,6 +15,8 @@ export type Signature = {
   lon: number;
   /** When it was signed, ms. */
   at: number;
+  /** The code its signer's stamp is drawn from (src/lib/stamp/stamp.ts); empty from an older Worker. */
+  stamp: string;
   /** Signed from this browser. */
   mine: boolean;
   /** Its turn among the signatures on the same spot: 0 stands on it, the rest spiral out from it. */
@@ -77,7 +79,7 @@ function arrange(raw: Raw[]): Signature[] {
     .map((e) => {
       const key = `${e.lat.toFixed(1)},${e.lon.toFixed(1)}`, turn = seen.get(key) ?? 0;
       seen.set(key, turn + 1);
-      return { ...e, mine: own.has(e.id), turn };
+      return { ...e, stamp: typeof e.stamp === "string" ? e.stamp : "", mine: own.has(e.id), turn };
     });
   return out.reverse();
 }

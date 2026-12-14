@@ -36,6 +36,7 @@ import { FIBRE_KMS, createNet, type Net, type NetData } from "./net";
 import { createStage } from "./stage";
 import { createSurface } from "./surface";
 import { createTowers, type Towers } from "./towers";
+import { STAMP_VIEW, stampPath } from "@/lib/stamp/stamp";
 import type { Projected } from "./camera";
 
 const DATA = "/globe";
@@ -136,27 +137,61 @@ function makeTag(parent: HTMLElement, box: HTMLElement) {
   };
 }
 
+/**
+ * A signer's stamp, set like the end mark (components/EndMark.tsx): on the line, in the words' colour, `size` square;
+ * `openings` draws it inverted, the openings filled and no copper.
+ */
+function stampSvg(code: string, size: string, openings = false): SVGSVGElement {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+  svg.setAttribute("viewBox", `0 0 ${STAMP_VIEW} ${STAMP_VIEW}`);
+  svg.setAttribute("width", size);
+  svg.setAttribute("height", size);
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("fill-rule", "evenodd");
+  svg.setAttribute("aria-hidden", "true");
+  svg.style.display = "inline-block";
+  svg.style.verticalAlign = "-0.08em";
+  path.setAttribute("d", stampPath(code, openings));
+  svg.append(path);
+  return svg;
+}
+
 const SMALL = "font-mono-ui text-[10px] uppercase tracking-[0.18em] leading-[1.5]";
 
-/** A signature read out at its mark: the line, and under it, small, who left it. */
-function makeNote(parent: HTMLElement) {
+/**
+ * A signature read out at its mark: the line, and under it, small, who left it and their stamp. With a mouse the box
+ * can be pointed at (only while it shows): `on.enter` and `on.leave` say so.
+ */
+function makeNote(parent: HTMLElement, on: { enter: (e: PointerEvent) => void; leave: () => void }) {
   const box = document.createElement("div"), line = document.createElement("div"), by = document.createElement("div");
   box.className = "w-max max-w-[min(240px,62vw)] px-2.5 py-2";
   line.className = "font-text-ui text-[15px] leading-[1.3] [overflow-wrap:anywhere]";
   by.className = `${SMALL} mt-1.5 opacity-60`;
   box.append(line, by);
   const tag = makeTag(parent, box);
+  const pointable = matchMedia("(hover: hover) and (pointer: fine)").matches;
+  if (pointable) {
+    box.addEventListener("pointerenter", on.enter);
+    box.addEventListener("pointerleave", on.leave);
+  }
+  const reach = (yes: boolean) => pointable && (box.style.pointerEvents = yes ? "auto" : "");
   let shown = false, w = 0, h = 0;
   return {
-    set(text: string, name: string) {
+    set(text: string, name: string, stamp: string) {
       line.textContent = text;
+      // The signer's stamp stands after their name, a little under the line's size, or alone where there's no name.
       by.textContent = name;
-      by.style.display = name ? "" : "none";
+      if (stamp) by.append(name ? " " : "", stampSvg(stamp, "9px"));
+      by.style.display = name || stamp ? "" : "none";
       w = 0;
     },
     /** Fades in at its mark and follows it; off, it fades where it stood. */
     place(px: number, py: number, on: boolean, boxW: number, boxH: number) {
-      if (on !== shown) tag.e.style.opacity = (shown = on) ? "1" : "0";
+      if (on !== shown) {
+        tag.e.style.opacity = (shown = on) ? "1" : "0";
+        reach(on);
+      }
       if (!on) return;
       if (!w) {
         w = box.offsetWidth;
@@ -167,6 +202,65 @@ function makeNote(parent: HTMLElement) {
     hide() {
       if (shown) tag.e.style.opacity = "0";
       shown = false;
+      reach(false);
+    },
+    /** Whether a point on the screen (client px) is on the box. */
+    contains(x: number, y: number) {
+      const r = box.getBoundingClientRect();
+      return shown && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    },
+  };
+}
+
+/**
+ * While a note shows, its signer's stamp stands large in the page's left margin (the band beside the globe's frame,
+ * left of `frame`), centred in it, inverted (the openings drawn, no copper), and under it, small, when it was stamped.
+ * It fades in and out; nothing else. Not where that margin is too narrow to hold it.
+ */
+function makeMargin(frame: HTMLElement) {
+  const e = document.createElement("div"), mark = document.createElement("div"), when = document.createElement("div");
+  e.className = "pointer-events-none fixed z-40 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center " +
+    "text-bone opacity-0 transition-opacity duration-300 ease-out motion-reduce:transition-none";
+  when.className = `${SMALL} mt-3 opacity-60`;
+  e.append(mark, when);
+  document.body.appendChild(e);
+  const fmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  // Placed and sized from the frame each time it shows and whenever the frame changes size (a window resize), so it
+  // stays centred in the margin, as big as the margin allows, and goes when the margin gets too narrow for it.
+  let showing: { stamp: string; at: number } | null = null, key = "";
+  function fit() {
+    const r = frame.getBoundingClientRect();
+    if (!showing || r.left < 140) return void (e.style.opacity = "0");
+    e.style.left = `${r.left / 2}px`;
+    e.style.top = `${r.top + r.height / 2}px`;
+    e.style.maxWidth = `${r.left - 32}px`;
+    const size = `${Math.min(160, r.left - 64)}px`, svg = mark.firstElementChild;
+    svg?.setAttribute("width", size);
+    svg?.setAttribute("height", size);
+    e.style.opacity = "1";
+  }
+  const ro = new ResizeObserver(() => fit());
+  ro.observe(frame);
+  window.addEventListener("resize", fit);
+  return {
+    show(stamp: string, at: number) {
+      if (key === `${stamp}:${at}`) return;
+      key = `${stamp}:${at}`;
+      showing = { stamp, at };
+      mark.replaceChildren(stampSvg(stamp, "160px", true));
+      when.textContent = `Stamped ${fmt.format(at)}`;
+      fit();
+    },
+    hide() {
+      if (!showing) return;
+      showing = null;
+      key = "";
+      e.style.opacity = "0";
+    },
+    remove() {
+      ro.disconnect();
+      window.removeEventListener("resize", fit);
+      e.remove();
     },
   };
 }
@@ -294,7 +388,32 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
   const cpL = makeLabel(over, "violet"), youL = makeLabel(over, "violet"), capL = makeLabel(over, "caption");
   cpL.text("College Park");
   const all: Label[] = [...cityL, cpL, youL, capL];
-  const note = makeNote(over);
+  // Pointing at a note holds it (the reader waits) and shows its stamp in the margin; leaving lets it go.
+  // The note being read, by turn or pointed at, shows its stamp in the margin (placeNote). Pointing holds it.
+  // Whatever ends it (the pointer leaving, the box moving out from under a still pointer as the globe turns, the note
+  // turning away, the stage closing), `letGo` hands the reading back, so the marks go on reading themselves out.
+  const margin = makeMargin(canvas);
+  const pointed = { id: null as string | null, x: -1, y: -1 };
+  const note = makeNote(over, {
+    enter(ev) {
+      onMouse(ev);
+      const e = book.entries.find((x) => x.id === noted);
+      if (!e) return;
+      pointed.id = e.id;
+      lookAt(e.id);
+    },
+    leave: () => letGo(),
+  });
+  function letGo() {
+    if (!pointed.id) return;
+    if (getGuestbook().active === pointed.id && pointed.id !== hold.id) lookAt(null);
+    pointed.id = null;
+  }
+  const onMouse = (e: PointerEvent) => {
+    pointed.x = e.clientX;
+    pointed.y = e.clientY;
+  };
+  window.addEventListener("pointermove", onMouse, { passive: true });
 
   // ---- the reader, from the time zone: tz.json maps a zone to its lat, lon ----
   const reader = { known: false, lat: NaN, lon: NaN, city: "" };
@@ -744,7 +863,7 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
   /** Set the mark being signed at a spot (moving it keeps what was typed), or take it away. */
   function compose(p: { lat: number; lon: number } | null) {
     if (!p && !pending) return;
-    pending = p && { id: `pending:${pendings++}`, name: "", line: "", lat: p.lat, lon: p.lon, at: 0, mine: true, turn: 0 };
+    pending = p && { id: `pending:${pendings++}`, name: "", line: "", lat: p.lat, lon: p.lon, at: 0, stamp: "", mine: true, turn: 0 };
     setMarks();
     if (pending) {
       net?.setHover(-1);
@@ -820,14 +939,22 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
       cam.project(pending.lat, pending.lon, 0, pt);
       field.place(pt.x, pt.y, pt.visible && facingOf(pending.lat, pending.lon) > 0.15, cam.width, cam.height);
     }
-    if (!e || !S.stage || stage.blend !== stage.blendTarget) return note.hide();
+    if (!e || !S.stage || stage.blend !== stage.blendTarget) {
+      letGo();
+      margin.hide();
+      return note.hide();
+    }
     if (e.id !== noted) {
       noted = e.id;
-      note.set(e.line, e.name);
+      note.set(e.line, e.name, e.stamp);
     }
     cam.project(e.lat, e.lon, 0, pt);
     turnOffset(e.turn, off);
-    note.place(pt.x + off.x, pt.y + off.y, pt.visible && facingOf(e.lat, e.lon) > 0.2, cam.width, cam.height);
+    const shows = pt.visible && facingOf(e.lat, e.lon) > 0.2;
+    note.place(pt.x + off.x, pt.y + off.y, shows, cam.width, cam.height);
+    if (shows && e.stamp) margin.show(e.stamp, e.at);
+    else margin.hide();
+    if (pointed.id && (!shows || pointed.id !== e.id || !note.contains(pointed.x, pointed.y))) letGo();
   }
 
   // The arrow keys go round the marks, eastward with → or ↓ and westward with ← or ↑: the globe turns to bring the
@@ -970,6 +1097,8 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions) {
       stage.dispose();
       canvas.remove();
       over.remove();
+      margin.remove();
+      window.removeEventListener("pointermove", onMouse);
       const w = window as unknown as { __globe?: unknown };
       if (w.__globe === api) delete w.__globe;
     },

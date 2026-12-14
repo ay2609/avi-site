@@ -3,7 +3,7 @@
  * may read it and anyone may sign it: one line, and a name if they like, which become a mark on the globe at the
  * spot the visitor clicked. The spot is theirs to choose, kept to a tenth of a degree. Beside it, for the visitors
  * dashboard only and never in the public list, the signature keeps who left it: the address, and the fingerprint and
- * local id the page's visitor reading left (src/lib/visitors/collect.ts).
+ * local id the page's visitor reading left (src/lib/visitors/collect.ts), except from the EU, EEA, UK and Switzerland.
  *
  * Signing is kept honest by small things: the Origin check, short limits, no links, a few words refused, a hidden
  * field only a robot fills, and three throttles (one per browser by its fingerprint, a looser one per address, hashed,
@@ -15,6 +15,7 @@
  */
 
 import { checkOrigin, countAttempt, hex, sha256 } from "../log/auth";
+import { skipped } from "../visitors";
 import { HttpError, ID_RE, empty, fail, json, newId, readJson, type Ctx, type D1, type Env } from "../log/http";
 
 const MAX_NAME = 40, MAX_LINE = 140;
@@ -64,13 +65,22 @@ const round = (n: number) => Math.round(n * 10) / 10;
 
 const entryOf = (r: Row) => ({ id: r.id, name: r.name, line: r.line, lat: r.lat, lon: r.lon, at: r.created });
 
+/**
+ * A signature's stamp code, which the globe draws its stamp from (src/lib/stamp/stamp.ts): a keyed hash of the
+ * signer's fingerprint, so one visitor keeps one stamp and the fingerprint itself is never given out, or of the
+ * signature's id when there is none (signed before stamps, from where visitors aren't read, or on an ignored device).
+ */
+async function stampOf(env: Env, fp: string, id: string): Promise<string> {
+  return hex(await sha256(`stamp:${env.LOG_SECRET ?? ""}:${fp || id}`)).slice(0, 16);
+}
+
 /** GET /api/guestbook — the signatures, newest first. */
-async function list(db: D1): Promise<Response> {
+async function list(env: Env, db: D1): Promise<Response> {
   const rows = await db
-    .prepare("SELECT id, name, line, lat, lon, created FROM guestbook WHERE visible = 1 ORDER BY created DESC LIMIT ?")
+    .prepare("SELECT id, name, line, lat, lon, created, fp FROM guestbook WHERE visible = 1 ORDER BY created DESC LIMIT ?")
     .bind(MAX_LIST)
-    .all<Row>();
-  return json({ entries: rows.results.map(entryOf) });
+    .all<Row & { fp: string }>();
+  return json({ entries: await Promise.all(rows.results.map(async (r) => ({ ...entryOf(r), stamp: await stampOf(env, r.fp, r.id) }))) });
 }
 
 /** POST /api/guestbook { line, name?, lat, lon } — sign it, once. 201 with the signature as it was kept. */
@@ -100,13 +110,16 @@ async function sign(request: Request, env: Env, db: D1, url: URL): Promise<Respo
   if (all.count > PER_EVERYONE) throw tooMany(all.until);
 
   const row: Row = { id: newId(), name, line, lat: round(lat), lon: round(lon), created: Date.now() };
+  // Who signed is kept only where the visitors' readings are (worker/visitors/: not the EU, EEA, UK or Switzerland).
+  const keep = !skipped(request);
   await db
     .prepare("INSERT INTO guestbook (id, name, line, lat, lon, visible, created, fp, lsid, ip) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)")
-    .bind(row.id, row.name, row.line, row.lat, row.lon, row.created, fp, lsid, ip)
+    .bind(row.id, row.name, row.line, row.lat, row.lon, row.created, keep ? fp : "", keep ? lsid : "", keep ? ip : "")
     .run();
   const local = url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
   const cookie = `${SIGNED}=1; Path=/api/guestbook; Max-Age=${SIGNED_SECONDS}; HttpOnly; SameSite=Strict${local ? "" : "; Secure"}`;
-  return json({ entry: entryOf(row) }, 201, { "set-cookie": cookie });
+  const stamp = await stampOf(env, keep ? fp : "", row.id);
+  return json({ entry: { ...entryOf(row), stamp } }, 201, { "set-cookie": cookie });
 }
 
 function tooMany(until: number): HttpError {
@@ -156,7 +169,7 @@ export async function handleGuestbook(request: Request, env: Env): Promise<Respo
     if (!env.DB) throw fail(503, "not-configured");
     if (url.pathname !== "/api/guestbook") throw fail(404, "not-found");
     checkOrigin(request, url);
-    if (request.method === "GET") res = await list(env.DB);
+    if (request.method === "GET") res = await list(env, env.DB);
     else if (request.method === "POST") res = await sign(request, env, env.DB, url);
     else throw fail(405, "method-not-allowed");
   } catch (e) {
