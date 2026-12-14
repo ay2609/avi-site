@@ -216,8 +216,8 @@ function makeNote(parent: HTMLElement, on: { enter: (e: PointerEvent) => void; l
 }
 
 /**
- * While a note shows, its signer's stamp stands large in the page's left margin (the band beside the globe's frame,
- * left of `frame`), centred in it, inverted (the openings drawn, no copper), and under it, small, when it was stamped.
+ * While a note shows, its signer's stamp stands large in the page's left margin (the band left of the stage's box,
+ * or of `frame` without one), centred in it, inverted (the openings drawn, no copper), and under it, small, when it was stamped.
  * It fades in and out; nothing else. Not where that margin is too narrow to hold it.
  */
 function makeMargin(frame: HTMLElement) {
@@ -231,8 +231,17 @@ function makeMargin(frame: HTMLElement) {
   // Placed and sized from the frame each time it shows and whenever the frame changes size (a window resize), so it
   // stays centred in the margin, as big as the margin allows, and goes when the margin gets too narrow for it.
   let showing: { stamp: string; at: number } | null = null, key = "";
+  // The stage's own box (Stage.tsx sets it on the chrome as --sx --sy --sw --sh) is where the globe lands; the canvas
+  // is still flying there from its tile when the first note shows, so it's only the fallback.
+  const chrome = () => document.querySelector<HTMLElement>("[data-stage-chrome]");
+  function box() {
+    const st = chrome()?.style, v = (k: string) => parseFloat(st?.getPropertyValue(k) ?? "");
+    const left = v("--sx"), top = v("--sy"), height = v("--sh");
+    if (left > 0 && height > 0) return { left, top, height };
+    return frame.getBoundingClientRect();
+  }
   function fit() {
-    const r = frame.getBoundingClientRect();
+    const r = box();
     if (!showing || r.left < 140) return void (e.style.opacity = "0");
     e.style.left = `${r.left / 2}px`;
     e.style.top = `${r.top + r.height / 2}px`;
@@ -245,6 +254,14 @@ function makeMargin(frame: HTMLElement) {
   const ro = new ResizeObserver(() => fit());
   ro.observe(frame);
   window.addEventListener("resize", fit);
+  // And again whenever the stage's box is set (an open, a resize the stage answers).
+  const mo = new MutationObserver(() => fit());
+  const watch = () => {
+    const c = chrome();
+    if (c) mo.observe(c, { attributes: true, attributeFilter: ["style"] });
+    return !!c;
+  };
+  if (!watch()) requestAnimationFrame(watch);
   return {
     show(stamp: string, at: number) {
       if (key === `${stamp}:${at}`) return;
@@ -262,6 +279,7 @@ function makeMargin(frame: HTMLElement) {
     },
     remove() {
       ro.disconnect();
+      mo.disconnect();
       window.removeEventListener("resize", fit);
       e.remove();
     },
