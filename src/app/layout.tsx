@@ -8,9 +8,9 @@ const DESCRIPTION =
   "Computer science and robotics at the University of Maryland — embedded work, and the places where software, hardware and design meet.";
 
 /**
- * The previews' images are files beside the routes (opengraph-image.tsx, the
- * icons in this folder); metadataBase makes their URLs absolute for the
- * sites that unfurl links.
+ * The previews' images are files beside the routes (opengraph-image.jpg, the
+ * banner photo, and the icons in this folder); metadataBase makes their URLs
+ * absolute for the sites that unfurl links.
  */
 export const metadata: Metadata = {
   metadataBase: new URL("https://aviyadava.com"),

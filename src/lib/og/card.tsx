@@ -5,13 +5,14 @@ import type { ReactNode } from "react";
 import { ImageResponse } from "next/og";
 
 /**
- * The link previews (opengraph-image.tsx in src/app and each article's
- * route): the front page's furniture at 1200 × 630 — one column between solid
- * outer rules, dashed rules inside, mono labels, Instrument Serif headlines —
- * built once per deploy. The fonts are TTF/OTF copies in ./fonts (OFL, and MIT
- * for Pressura; the page itself loads woff2 through next/font, which next/og
- * can't read). Labels are Pressura Mono, with Plex Mono drawing the characters
- * it lacks (arrows, dashes, the middle dot), as on the page.
+ * The projects' link previews (each article's opengraph-image.tsx; the front
+ * page's is a photo, src/app/opengraph-image.jpg): the front page's furniture
+ * at 1200 × 630 — one column between solid outer rules, dashed rules inside,
+ * mono labels, Instrument Serif headlines — built once per deploy. The fonts
+ * are TTF/OTF copies in ./fonts (OFL, and MIT for Pressura; the page itself
+ * loads woff2 through next/font, which next/og can't read). Labels are
+ * Pressura Mono, with Plex Mono drawing the characters it lacks (arrows,
+ * dashes, the middle dot), as on the page.
  */
 
 export const OG_SIZE = { width: 1200, height: 630 };
