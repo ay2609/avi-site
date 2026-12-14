@@ -6,6 +6,10 @@
  * automation, and here a bot user agent, Cloudflare's verified-bot flag, a foreign Origin or a cross-site fetch get a
  * bare 204 and nothing is written. Each address may send 30 readings an hour.
  *
+ * Nobody in the EU, the wider EEA, the UK or Switzerland is read or kept: there, reading a device to fingerprint it
+ * needs consent first, and the site doesn't ask. GET /api/v answers { collect: false } for them, so the page doesn't
+ * even take the reading, and a reading that arrives anyway is dropped (`skipped`, by Cloudflare's country).
+ *
  * GET /visitors is the dashboard's page; its data comes from /api/log/visitors (worker/log/), behind the log's
  * sign-in, so this file never reads the table back to anyone.
  */
@@ -28,6 +32,19 @@ const CF_KEYS = [
   "tlsClientExtensionsSha1", "tlsClientExtensionsSha1Le", "requestPriority", "verifiedBotCategory",
 ];
 
+/** EU members, the rest of the EEA (IS, LI, NO), the UK and Switzerland. */
+const SKIPPED = new Set([
+  "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL",
+  "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "CH", "GG", "JE", "IM", "GI",
+]);
+
+/** Whether this request comes from somewhere the site neither reads nor keeps visitors (see the top of this file). */
+export function skipped(request: Request): boolean {
+  const cf = (request as Request & { cf?: { country?: string; isEUCountry?: string | boolean } }).cf;
+  const country = cf?.country ?? request.headers.get("cf-ipcountry") ?? "";
+  return SKIPPED.has(country.toUpperCase()) || cf?.isEUCountry === "1" || cf?.isEUCountry === true;
+}
+
 type Cf = Record<string, unknown> & { botManagement?: { verifiedBot?: boolean; score?: number; ja3Hash?: string; ja4?: string } };
 
 export function isVisitorsPath(path: string): boolean {
@@ -38,7 +55,9 @@ export async function handleVisitors(request: Request, env: Env): Promise<Respon
   const url = new URL(request.url);
   if (url.pathname !== "/api/v") return dashboard();
   try {
+    if (request.method === "GET") return json({ collect: !skipped(request) });
     if (request.method !== "POST") throw fail(405, "method-not-allowed");
+    if (skipped(request)) return empty(204);
     if (!env.DB) throw fail(503, "not-configured");
     return await record(request, env.DB, url);
   } catch (e) {

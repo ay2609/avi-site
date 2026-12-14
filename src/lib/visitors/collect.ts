@@ -3,7 +3,8 @@
  * keeps it in D1 for the dashboard at /visitors. Nothing here asks for a permission: no location, camera, microphone
  * or notifications prompt; permission *states* are only queried. It waits for a real (trusted) pointer, touch, key or
  * scroll from the visitor and for the browser to be idle, so a crawler that never touches the page sends nothing, and
- * the page's own start isn't slowed. Obvious automation (webdriver, headless or bot user agents, software-only WebGL)
+ * the page's own start isn't slowed. It first asks the Worker whether to read at all: visitors in the EU, the EEA, the UK
+ * and Switzerland are never read. Obvious automation (webdriver, headless or bot user agents, software-only WebGL)
  * is dropped here and again by the Worker. Every probe is wrapped: one that throws or stalls just comes back empty.
  *
  * `fp` is the hash of the stable readings only (hardware, rendering, fonts, voices, locale), not of anything that
@@ -429,6 +430,12 @@ function ignored(): boolean {
 /** Waits for a person, reads everything, and sends it. Call once per page load. */
 export async function collect(): Promise<void> {
   if (ignored()) return;
+  // The Worker says whether this visitor may be read at all (not in the EU, EEA, UK or Switzerland).
+  const ok = await fetch(ENDPOINT, { credentials: "omit" })
+    .then((r) => r.json())
+    .then((b) => b?.collect === true)
+    .catch(() => false);
+  if (!ok) return;
   const start = performance.now();
   const path = location.pathname;
   const referrer = document.referrer;
