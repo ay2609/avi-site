@@ -26,7 +26,6 @@ import * as media from "./media";
 import * as pics from "./pics";
 import * as publishing from "./publish";
 import * as visibility from "./visibility";
-import * as visitors from "./visitors";
 
 type Handler = (ctx: Ctx, args: string[]) => Promise<Response> | Response;
 
@@ -53,9 +52,6 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["PUT", /^\/pics\/([^/]+)$/, pics.replace],
   ["POST", /^\/pics\/([^/]+)\/visibility$/, pics.setVisibility],
   ["DELETE", /^\/pics\/([^/]+)$/, pics.remove],
-  ["GET", /^\/visitors$/, visitors.list],
-  ["GET", /^\/visitors\/([^/]+)$/, visitors.get],
-  ["DELETE", /^\/visitors\/([^/]+)$/, visitors.remove],
   ["GET", /^\/guestbook$/, guestbook.all],
   ["POST", /^\/guestbook\/([^/]+)\/restore$/, guestbook.restore],
   ["DELETE", /^\/guestbook\/([^/]+)$/, guestbook.remove],

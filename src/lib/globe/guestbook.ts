@@ -109,22 +109,13 @@ const REASONS: Record<string, string> = {
 };
 const FAILED = "That didn't go through";
 
-/** Which visitor is signing: the fingerprint and local id the visitor reading left (src/lib/visitors/collect.ts). */
-function visitor(): { fp: string; lsid: string } {
-  try {
-    return { fp: sessionStorage.getItem("avi:v-fp") ?? "", lsid: localStorage.getItem("avi:v-id") ?? "" };
-  } catch {
-    return { fp: "", lsid: "" };
-  }
-}
-
 /** Sign it at a spot. Resolves to null when it's on the globe, or to the reason it isn't. */
 export async function signGuestbook(line: string, name: string, lat: number, lon: number, website = ""): Promise<string | null> {
   try {
     const res = await fetch(API, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ line, name, lat, lon, website, ...visitor() }),
+      body: JSON.stringify({ line, name, lat, lon, website }),
     });
     const body = await res.json().catch(() => null);
     if (body?.error === "signed") remember("signed"); // the Worker knows this browser, though its own note was lost

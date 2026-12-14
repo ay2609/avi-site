@@ -3,8 +3,8 @@
  * thermal pad): a square of copper with a four-by-four grid of openings cut in it, the outer ones cut off by the pad's
  * edge, its corners rounded, and one corner clipped for pin 1. The end mark's openings are all thermal crosses; a
  * stamp's are chosen by its seed — a full cross, a cross with a spoke left in, a via, a square pad or plain copper —
- * and so are the spokes' width and which corner is pin 1. The same seed always draws the same stamp, so one visitor
- * keeps one. The seed comes from the Worker (worker/guestbook/), never the fingerprint itself.
+ * and so are the spokes' width and which corner is pin 1. The same seed always draws the same stamp, so a signature
+ * keeps its own. The seed is the signature's stamp code, from the Worker (worker/guestbook/).
  *
  * Same units as the end mark: a 96-unit square, one path, even-odd, in the colour of the words around it.
  */

@@ -36,6 +36,7 @@ import { FIBRE_KMS, createNet, type Net, type NetData } from "./net";
 import { createStage } from "./stage";
 import { createSurface } from "./surface";
 import { createTowers, type Towers } from "./towers";
+import { END_MARK_PATH } from "@/lib/icon/end-mark";
 import { STAMP_VIEW, stampPath } from "@/lib/stamp/stamp";
 import type { Projected } from "./camera";
 
@@ -139,7 +140,8 @@ function makeTag(parent: HTMLElement, box: HTMLElement) {
 
 /**
  * A signer's stamp, set like the end mark (components/EndMark.tsx): on the line, in the words' colour, `size` square;
- * `openings` draws it inverted, the openings filled and no copper.
+ * `openings` draws it inverted, the openings filled and no copper. The owner's own signatures have the code "end": the
+ * site's end mark itself, the copper the stamps are modelled on (its first ring is the square of copper).
  */
 function stampSvg(code: string, size: string, openings = false): SVGSVGElement {
   const NS = "http://www.w3.org/2000/svg";
@@ -152,7 +154,8 @@ function stampSvg(code: string, size: string, openings = false): SVGSVGElement {
   svg.setAttribute("aria-hidden", "true");
   svg.style.display = "inline-block";
   svg.style.verticalAlign = "-0.08em";
-  path.setAttribute("d", stampPath(code, openings));
+  const end = code === "end", d = end ? (openings ? END_MARK_PATH.slice(END_MARK_PATH.indexOf("Z") + 1) : END_MARK_PATH) : "";
+  path.setAttribute("d", end ? d : stampPath(code, openings));
   svg.append(path);
   return svg;
 }
