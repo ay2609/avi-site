@@ -2,12 +2,12 @@
 #
 # The icons and the projects' link previews are written by `next build`
 # without an extension (src/app/icon.tsx, apple-icon.tsx and each project's
-# opengraph-image.tsx), so say what they are — unfurlers can refuse an image
-# served as octet-stream. The front page's preview is a photo with its own
-# extension (src/app/opengraph-image.jpg) and needs no entry. The project
-# paths' suffixes come from their routes, so they only change if a route
-# moves; check out/ after renaming one. The log's one card is the same for
-# every page of it, and its name is matched whole.
+# and the log's opengraph-image.tsx, at /<route>/opengraph-image-<suffix>),
+# so say what they are — unfurlers refuse an image served without a type,
+# and the card is dropped. One pattern covers them all, so a new project
+# needs no entry here (drone, attractors, outbox and camera went out without
+# one when each was named). The front page's preview is a photo with its own
+# extension (src/app/opengraph-image.jpg) and needs no entry.
 
 /icon
   Content-Type: image/png
@@ -17,22 +17,6 @@
   Content-Type: image/png
   Cache-Control: public, max-age=86400
 
-/watch/opengraph-image-1ysh03
-  Content-Type: image/png
-  Cache-Control: public, max-age=3600
-
-/fractals/opengraph-image-1mat6i
-  Content-Type: image/png
-  Cache-Control: public, max-age=3600
-
-/globe/opengraph-image-1yhenw
-  Content-Type: image/png
-  Cache-Control: public, max-age=3600
-
-/player/opengraph-image-1ms95x
-  Content-Type: image/png
-  Cache-Control: public, max-age=3600
-
-/log/opengraph-image-*
+/:route/opengraph-image-*
   Content-Type: image/png
   Cache-Control: public, max-age=3600
