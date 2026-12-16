@@ -8,7 +8,7 @@
 
 export type Signature = {
   id: string;
-  /** May be empty: a line alone is a signature. */
+  /** Needed to sign since Dec 16; empty on some signed before. */
   name: string;
   line: string;
   lat: number;
@@ -101,6 +101,7 @@ export async function loadGuestbook() {
 /** Why a signature was turned away, in a few words. */
 const REASONS: Record<string, string> = {
   empty: "A line, please",
+  "no-name": "Your name, please",
   "too-long": "A little shorter, please",
   "no-links": "No links, please",
   unkind: "Kinder words, please",

@@ -1,6 +1,6 @@
 /**
  * The globe's guestbook, at /api/guestbook (the Worker hands these requests here before the static assets). Anyone
- * may read it and anyone may sign it: one line, and a name if they like, which become a mark on the globe at the
+ * may read it and anyone may sign it: one line and a name (both needed), which become a mark on the globe at the
  * spot the visitor clicked. The spot is theirs to choose, kept to a tenth of a degree; nothing about who signed or
  * where the request came from is kept.
  *
@@ -92,6 +92,7 @@ async function sign(request: Request, env: Env, db: D1, url: URL): Promise<Respo
   if (typeof body.website === "string" && body.website) return json({ entry: null }, 201);
   if (/(?:^|;\s*)guestbook=1(?:;|$)/.test(request.headers.get("cookie") ?? "")) throw fail(409, "signed");
   const line = words(body.line, MAX_LINE), name = words(body.name, MAX_NAME, true);
+  if (!name) throw fail(400, "no-name"); // a signature is signed
   const lat = body.lat, lon = body.lon;
   if (typeof lat !== "number" || typeof lon !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) {
     throw fail(400, "no-place");

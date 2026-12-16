@@ -287,10 +287,11 @@ function makeMargin(frame: HTMLElement) {
 }
 
 const MAX_NAME = 40, MAX_LINE = 140, FIELD_W = 220;
+const NAME_PLEASE = "Your name, please";
 
 /**
- * The guestbook's one field, in the waypoint's box at the mark just set: a line, Enter, then a name (or Enter again for none), and it
- * is signed. Backspace on an empty name goes back to the line; Esc, or leaving it empty, takes the mark away. Its
+ * The guestbook's one field, in the waypoint's box at the mark just set: a line, Enter, then a name, Enter, and it is
+ * signed (a name is needed: Enter without one only asks for it). Backspace on an empty name goes back to the line; Esc, or leaving it empty, takes the mark away. Its
  * keys stay its own (the stage closes on Esc, the page listens for typed words). A hidden twin catches robots.
  */
 function makeField(parent: HTMLElement, on: { sign: (line: string, name: string, trap: string) => void; cancel: () => void }) {
@@ -318,8 +319,8 @@ function makeField(parent: HTMLElement, on: { sign: (line: string, name: string,
     step = n;
     input.value = value;
     input.maxLength = n ? MAX_NAME : MAX_LINE;
-    input.placeholder = n ? "Your name, or just Enter" : "Leave a line";
-    input.setAttribute("aria-label", n ? "Your name, if you like" : "Leave a line on the globe");
+    input.placeholder = n ? "Your name" : "Leave a line";
+    input.setAttribute("aria-label", n ? "Your name" : "Leave a line on the globe");
     input.enterKeyHint = n ? "done" : "next";
   }
   input.addEventListener("keydown", (ev) => {
@@ -337,6 +338,8 @@ function makeField(parent: HTMLElement, on: { sign: (line: string, name: string,
         if (!v) return;
         line = v;
         to(1, "");
+      } else if (!v) {
+        says.textContent = NAME_PLEASE;
       } else {
         busy = input.readOnly = true;
         on.sign(line, v, trap.value);
